@@ -122,6 +122,7 @@ h2{font-size:22px;font-weight:700;margin:26px 4px 10px;letter-spacing:.005em}
 .group.plain .row+.row::before{left:16px}
 .row .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff}
 .row .ic svg{width:19px;height:19px}
+.nudge .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff}.nudge .ic svg{width:19px;height:19px}
 .row .main{flex:1;min-width:0}
 .row .t1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .t2{font-size:13px;color:var(--ink2);margin-top:1px}
@@ -303,7 +304,7 @@ h2{font-size:22px;font-weight:700;margin:26px 4px 10px;letter-spacing:.005em}
 
 <script>
 {
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const SEED = null; // your data comes in from a backup file, never from the code
 const KEY = 'truckLog.v1';
 const CATS = {
@@ -361,12 +362,14 @@ async function cloudWrite(fn){
 }
 const store = {
   async put(kind, item){
+    state.meta = {...(state.meta || {}), changedAt:new Date().toISOString()};
     const list = state[kind], i = list.findIndex(x => x.id === item.id);
     if (i >= 0) list[i] = item; else list.push(item);
     persist(); render();
     if (cloud) await cloudWrite(() => cloud[kind].doc(item.id).set(plain(item)));
   },
   async del(kind, id){
+    state.meta = {...(state.meta || {}), changedAt:new Date().toISOString()};
     state[kind] = state[kind].filter(x => x.id !== id);
     persist(); render();
     if (cloud) await cloudWrite(() => cloud[kind].doc(id).delete());
@@ -527,6 +530,7 @@ function renderOverview(c){
   if (needsSetup) { $('#v-overview').innerHTML = setupHTML(); return; }
   $('#v-overview').innerHTML = `
     ${cloudNote ? `<div class="banner">${ico('i-alert')}<span>${esc(cloudNote)}</span></div>` : ''}
+    ${backupNudge()}
     <h1>${esc(v.nickname || 'Overview')}</h1>
     <p class="sub">${esc(v.name || '')}${c.odo ? ' · ' + miles(c.odo) + ' mi' : ''}</p>
     <div class="card hero">
@@ -560,6 +564,15 @@ function renderOverview(c){
   drawMpg(c); drawSpend(c);
 }
 
+function backupNudge(){
+  if (mode !== 'local') return '';
+  const m = state.meta || {};
+  if (!m.changedAt || (m.lastBackup && m.lastBackup >= m.changedAt)) return '';
+  return `<div class="card nudge" style="display:flex;align-items:center;gap:12px;padding:14px 16px">
+    <span class="ic" style="background:var(--blue);flex:none">${ico('i-share')}</span>
+    <span style="flex:1;line-height:1.3"><b style="font-weight:600">Back up to OneDrive</b><br><span style="color:var(--ink2);font-size:14px">You have changes that aren't in a backup yet</span></span>
+    <button class="btn" data-act="share-backup" style="width:auto;min-height:40px;padding:0 18px;margin:0;font-size:15px;flex:none">Back Up</button></div>`;
+}
 function setupSource(){
   const prev = readJSON(KEY);
   if (prev && (prev.fuel.length || prev.service.length)) return {d:prev, label:'from the preview, including any changes you made there'};
@@ -926,7 +939,7 @@ function exportSheet(){
     </div>
     <button class="btn" data-act="share-backup">${ico('i-share')}Save or Share File</button>
     <button class="btn secondary" data-act="copy-backup">${ico('i-copy')}Copy as Text</button>
-    <p class="note" style="margin-top:14px">Choose <b>Save to Files</b>, then <b>OneDrive</b>, in the share sheet (or tap the OneDrive app if it shows). To restore, open the app on your new phone and tap Restore from backup.</p>`, null);
+    <p class="note" style="margin-top:14px">Choose <b>Save to Files</b> and pick your OneDrive folder. After the first time it usually opens right there. To restore, open the app on your new phone and tap Restore from backup.</p>`, null);
 }
 async function shareBackup(){
   const name = `Glovebox-backup-${todayISO()}.json`;
@@ -959,7 +972,7 @@ function restoreFrom(text){
   try { d = JSON.parse(text); } catch(e) { toast('That file isn\'t a backup'); return; }
   if (!d || d.app !== 'truck-log' || !Array.isArray(d.fuel) || !Array.isArray(d.service)) { toast('That file isn\'t a backup'); return; }
   ask('Restore this backup?', `It has ${d.fuel.length} fill-ups and ${d.service.length} service records${d.exportedAt ? ', saved ' + fmtD(d.exportedAt.slice(0,10)) : ''}. Everything on this phone will be replaced.`, 'Restore', true, () => {
-    store.replaceAll({app:'truck-log', schema:1, vehicle:d.vehicle || {}, fuel:d.fuel, service:d.service, meta:{...(state.meta || {}), restoredAt:new Date().toISOString()}});
+    store.replaceAll({app:'truck-log', schema:1, vehicle:d.vehicle || {}, fuel:d.fuel, service:d.service, meta:{...(state.meta || {}), restoredAt:new Date().toISOString(), lastBackup:new Date().toISOString(), changedAt:null}});
     if (!cloud) toast('Backup restored');
   });
 }
