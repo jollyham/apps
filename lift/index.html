@@ -8,11 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Lift Log">
+<meta name="apple-mobile-web-app-title" content="Chalk">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<title>Lift Log</title>
+<title>Chalk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -51,7 +51,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #wk{font-size:15px;color:var(--mute);font-weight:500}
 </style>
 <header class="wrap top">
-  <div class="tt"><h1>Lift Log</h1><span id="status">Loading…</span></div>
+  <div class="tt"><h1>Chalk</h1><span id="status">Loading…</span></div>
   <div class="tabs" id="tabs" role="group" aria-label="Workout day"></div>
   <div class="welcome" id="welcome" hidden><p><b>Moving from the Claude version?</b> Restore your backup file (it ends in .json) from Files or OneDrive.</p><button type="button" id="wrest">Restore from backup</button></div>
   <div class="when"><input type="date" id="date" aria-label="Workout date"><span id="wk"></span></div>
@@ -380,12 +380,12 @@ function bkLine(){let t=null;try{t=localStorage.getItem(BK)}catch(e){}const n=Ob
   $('#bkinfo').textContent=n+' session'+(n===1?'':'s')+' saved on this phone · '+(t?'last backup '+(days<1?'today':days===1?'yesterday':days+' days ago'):'no backup yet');
   $('#bkinfo').classList.toggle('due',n>0&&(days==null||days>=14));$('#welcome').hidden=n>0}
 function marked(){try{localStorage.setItem(BK,new Date().toISOString())}catch(e){}bkLine()}
-async function saveBackup(){if(cur.touched)await flush();const name='LiftLog-backup-'+today()+'.json',json=backupJSON();
+async function saveBackup(){if(cur.touched)await flush();const name='Chalk-backup-'+today()+'.json',json=backupJSON();
   try{const f=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});marked();bkMsg('Backup saved');return}}catch(e){if(e&&e.name==='AbortError')return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();marked();bkMsg('Backup downloaded')}catch(e){bkMsg('Couldn’t save a file here. Use Copy as text.')}}
 async function copyBackup(){try{await navigator.clipboard.writeText(backupJSON());marked();bkMsg('Backup copied')}catch(e){bkMsg('Copy isn’t allowed here')}}
-function restoreFrom(text){let d;try{d=JSON.parse(text)}catch(e){bkMsg('That file isn’t a Lift Log backup');return}
-  if(!d||d.app!=='lift-log'||!d.sessions||typeof d.sessions!=='object'){bkMsg('That file isn’t a Lift Log backup');return}
+function restoreFrom(text){let d;try{d=JSON.parse(text)}catch(e){bkMsg('That file isn’t a Chalk backup');return}
+  if(!d||d.app!=='lift-log'||!d.sessions||typeof d.sessions!=='object'){bkMsg('That file isn’t a Chalk backup');return}
   let added=0,updated=0;
   for(const s of Object.values(d.sessions)){if(!s||!s.id||!s.day||!Array.isArray(s.ex))continue;const h=sessions[s.id];
     if(!h){sessions[s.id]=clone(s);added++}else if((s.updatedAt||0)>(h.updatedAt||0)){sessions[s.id]=clone(s);updated++}
