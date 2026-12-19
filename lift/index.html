@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <header class="wrap top">
   <div class="tt"><h1>Chalk</h1><span id="status">Loading…</span></div>
   <div class="tabs" id="tabs" role="group" aria-label="Workout day"></div>
-  <div class="welcome" id="welcome" hidden><p><b>Moving from the Claude version?</b> Restore your backup file (it ends in .json) from Files or OneDrive.</p><button type="button" id="wrest">Restore from backup</button></div>
+  <div class="welcome" id="welcome" hidden><p><b>Moving from the Claude version?</b> Restore your backup file (it ends in .json) from Files or OneDrive.</p><button type="button" id="wrest">Restore from backup</button><button type="button" id="wsync" style="margin-top:8px;background:var(--card);color:var(--ink);border-color:var(--line)">Sync from GitHub</button></div>
   <div class="bkdue" id="bkdue" hidden><p><b>Back up to OneDrive</b><small id="bkdueT"></small></p><button type="button" id="bkdueB">Back up</button></div>
   <div class="when"><input type="date" id="date" aria-label="Workout date"><span id="wk"></span></div>
 </header>
@@ -184,6 +184,28 @@ label.lb{display:block;font-weight:600;margin:16px 0 6px}
 .bkdue button{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:none}
 [hidden]{display:none!important}
 </style>
+<style>
+.sy{margin-top:34px}
+.sy h2{font-size:28px}
+.syf{display:grid;gap:8px;margin:12px 0 4px}
+.syf label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
+.syf input{min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;font-size:16px;color:var(--ink)}
+.syf button{background:var(--ink);color:var(--bg);border-color:var(--ink);min-height:50px}
+#syinfo.err{color:var(--red);font-weight:600}
+</style>
+<section class="wrap sy" id="sync">
+  <h2>Sync</h2>
+  <p class="hint" id="syinfo"></p>
+  <form class="syf" id="syform" autocomplete="off">
+    <label>GitHub username<input id="syOwner" value="jollyham" autocapitalize="off" spellcheck="false"></label>
+    <label>Data repo<input id="syRepo" value="chalk-data" autocapitalize="off" spellcheck="false"></label>
+    <label>Token<input id="syToken" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
+    <button type="submit">Turn on sync</button>
+  </form>
+  <div class="bkb" id="syon" hidden><button type="button" id="synow">Sync now</button><button type="button" id="syoff">Turn off</button></div>
+  <p class="hint" id="syhint">Keeps your workouts in a private GitHub repo so every device you connect sees the same log. Use a fine-grained token that can only reach that one repo, with Contents: Read and write. It's saved only on this device.</p>
+</section>
+
 <section class="wrap bk" id="backup">
   <h2>Backup</h2>
   <p class="hint" id="bkinfo"></p>
@@ -233,7 +255,7 @@ try{sessions=JSON.parse(localStorage.getItem('liftlog.v1')||'{}').sessions||{}}c
 try{const g=JSON.parse(localStorage.getItem('liftlog.gear.v1')||'null');if(g&&Array.isArray(g.bars))store={bars:g.bars,gear:g.gear||{},updatedAt:g.updatedAt||0}}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem('liftlog.v1',JSON.stringify({sessions}))}catch(e){}};
 const gearDoc=()=>Object.assign({id:'gear'},clone(store));
-function saveGear(){store.updatedAt=Date.now();try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}
+function saveGear(){store.updatedAt=Date.now();try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}Sync.schedule();
   clearTimeout(gT);gT=setTimeout(async()=>{if(col){try{await col.doc('gear').set(gearDoc())}catch(e){}}},600)}
 
 const num=v=>{const s=String(v??'').trim();if(s==='')return null;const n=parseFloat(s);return isFinite(n)?n:null};
@@ -330,11 +352,11 @@ async function flush(){
   clearTimeout(saveT);if(!cur.touched)return;if(busy){again=true;return}busy=true;
   const s=clone(cur);delete s.touched;s.updatedAt=Date.now();
   try{
-    if(isEmpty(s)){if(sessions[s.id]){delete sessions[s.id];saveLocal();if(col){status('Saving…');await col.doc(s.id).delete()}}}
+    if(isEmpty(s)){if(sessions[s.id]){delete sessions[s.id];tombs[s.id]=s.updatedAt;saveTombs();saveLocal();if(col){status('Saving…');await col.doc(s.id).delete()}}}
     else{sessions[s.id]=s;saveLocal();if(col){status('Saving…');await col.doc(s.id).set(s)}}
     status(col?'Saved to your account':'Saved on this device');
   }catch(e){status('Saved on this device · sync failed')}
-  renderHist();busy=false;if(again){again=false;flush()}
+  renderHist();busy=false;Sync.schedule();if(again){again=false;flush()}
 }
 function nextAfter(list){const l=list.find(s=>ORDER.includes(s.day));return l?ORDER[(ORDER.indexOf(l.day)+1)%ORDER.length]:ORDER[0]}
 function nextDay(){return nextAfter(sorted())}
@@ -378,7 +400,7 @@ $('#copy').onclick=e=>copy(e.currentTarget);$('#copy2').onclick=e=>copy(e.curren
 $('#jump').onclick=()=>$('#export').scrollIntoView({behavior:'smooth'});
 $('#hist').addEventListener('click',async e=>{const l=e.target.closest('[data-load]');if(l){const s=sessions[l.dataset.load];if(s){go(s.day,s.date);scrollTo({top:0,behavior:'smooth'})}return}
   const d=e.target.closest('[data-del]');if(!d)return;if(!d.dataset.armed){d.dataset.armed='1';d.textContent='Tap again';setTimeout(()=>{if(d.isConnected){delete d.dataset.armed;d.textContent='Delete'}},3000);return}
-  const id=d.dataset.del;delete sessions[id];saveLocal();if(id===cur.id){const day=cur.day,date=cur.date;cur=fresh(day,date);cur.touched=false;renderList();renderOut()}renderHist();
+  const id=d.dataset.del;delete sessions[id];tombs[id]=Date.now();saveTombs();saveLocal();Sync.schedule();if(id===cur.id){const day=cur.day,date=cur.date;cur=fresh(day,date);cur.touched=false;renderList();renderOut()}renderHist();
   if(col){try{await col.doc(id).delete();status('Saved to your account')}catch(err){status('Delete didn’t sync')}}});
 addEventListener('pagehide',()=>{if(cur.touched)flush()});
 
@@ -398,12 +420,12 @@ async function copyBackup(){try{await navigator.clipboard.writeText(backupJSON()
 function restoreFrom(text){let d;try{d=JSON.parse(text)}catch(e){bkMsg('That file isn’t a Chalk backup');return}
   if(!d||d.app!=='lift-log'||!d.sessions||typeof d.sessions!=='object'){bkMsg('That file isn’t a Chalk backup');return}
   let added=0,updated=0;const had=Object.keys(sessions).length;
-  for(const s of Object.values(d.sessions)){if(!s||!s.id||!s.day||!Array.isArray(s.ex))continue;const h=sessions[s.id];
+  for(const s0 of Object.values(d.sessions)){if(!s0||!s0.id||!s0.day||!Array.isArray(s0.ex))continue;const s=tombs[s0.id]?{...s0,updatedAt:Date.now()}:s0;delete tombs[s.id];const h=sessions[s.id];
     if(!h){sessions[s.id]=clone(s);added++}else if((s.updatedAt||0)>(h.updatedAt||0)){sessions[s.id]=clone(s);updated++}
     if(col){const c=sessions[s.id];col.doc(c.id).set(c).catch(()=>{})}}
   const g=d.gear;if(g&&Array.isArray(g.bars)&&((g.updatedAt||0)>(store.updatedAt||0)||!store.updatedAt)){store={bars:clone(g.bars),gear:clone(g.gear||{}),updatedAt:g.updatedAt||Date.now()};try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}}
   saveLocal();if(!cur.touched){const day=cur.day,date=cur.date;load(day,date)}else renderAll();
-  if(had===0)marked();bkLine();bkMsg('Restored: '+added+' new session'+(added===1?'':'s')+(updated?', '+updated+' updated':'')+'. Nothing was deleted.')}
+  saveTombs();Sync.schedule(300);if(had===0)marked();bkLine();bkMsg('Restored: '+added+' new session'+(added===1?'':'s')+(updated?', '+updated+' updated':'')+'. Nothing was deleted.')}
 $('#bksave').onclick=saveBackup;$('#bkdueB').onclick=saveBackup;$('#bkcopy').onclick=copyBackup;
 $('#bkrest').onclick=$('#wrest').onclick=()=>$('#bkfile').click();
 $('#bkfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restoreFrom(r.result);r.readAsText(f);e.target.value=''});
@@ -411,7 +433,82 @@ const _rh=renderHist;renderHist=function(){_rh();bkLine();renderTabs()};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker'in navigator&&location.protocol==='https:'&&!/claude\.ai$|claudeusercontent\.com$/.test(location.hostname)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 
-const d0=today();load(pickDay(d0),d0);status('Saved on this device');
+const TK='liftlog.tombs.v1',SK='liftlog.sync.v1';
+var tombs={};try{tombs=JSON.parse(localStorage.getItem(TK)||'{}')||{}}catch(e){}
+function saveTombs(){try{localStorage.setItem(TK,JSON.stringify(tombs))}catch(e){}}
+function b64e(str){const b=new TextEncoder().encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(s)}
+function b64d(x){const bin=atob(String(x).replace(/\s/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)))}
+var Sync={
+  cfg:(()=>{try{return JSON.parse(localStorage.getItem(SK)||'null')}catch(e){return null}})(),
+  st:'idle',msg:'',timer:0,running:false,again:false,
+  on(){return!!(this.cfg&&this.cfg.token&&this.cfg.owner&&this.cfg.repo)},
+  save(){try{if(this.cfg)localStorage.setItem(SK,JSON.stringify(this.cfg));else localStorage.removeItem(SK)}catch(e){}},
+  url(c=this.cfg){return`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/data.json`},
+  headers(c=this.cfg){return{Authorization:`Bearer ${c.token}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}},
+  set(st,msg){this.st=st;this.msg=msg||'';syncUI()},
+  schedule(ms=1500){if(!this.on())return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(),ms)},
+  async err(res){let m='GitHub error '+res.status;try{const j=await res.json();if(j.message)m+=': '+j.message}catch(e){}
+    if(res.status===401)m='GitHub rejected the token. It may have expired.';
+    if(res.status===403)m='The token can’t write to this repo. It needs Contents: Read and write.';
+    if(res.status===404)m='Can’t see that repo. Check its name and that the token includes it.';
+    return new Error(m)},
+  async get(){const res=await fetch(this.url()+'?t='+Date.now(),{headers:this.headers(),cache:'no-store'});
+    if(res.status===404)return{data:null,sha:null};if(!res.ok)throw await this.err(res);
+    const j=await res.json(),t=b64d(j.content||'');return{data:t.trim()?JSON.parse(t):null,sha:j.sha}},
+  async put(data,sha){const body={message:'Chalk sync '+new Date().toLocaleString(),content:b64e(JSON.stringify(data,null,1)+'\n'),...(sha?{sha}:{})};
+    const res=await fetch(this.url(),{method:'PUT',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(res.status===409||res.status===422)return{conflict:true};if(!res.ok)throw await this.err(res);return{sha:(await res.json()).content.sha}},
+  async run(){
+    if(!this.on())return;if(this.running){this.again=true;return}
+    if(!navigator.onLine){this.set('offline','Offline. Changes sync when you’re back online.');return}
+    this.running=true;this.set('syncing');
+    try{for(let i=0;;i++){
+        if(cur.touched)await flush();
+        const remote=await this.get();const merged=mergeLift(localDoc(),remote.data);
+        if(!remote.data||stableDoc(remote.data)!==stableDoc(merged)){const r=await this.put(merged,remote.sha);if(r.conflict){if(i>=4)throw new Error('Another device kept changing the data. Try again.');continue}}
+        applyDoc(mergeLift(localDoc(),merged));this.cfg.lastSync=new Date().toISOString();this.save();this.set('ok');break}}
+    catch(e){this.set('error',e.message||String(e))}
+    finally{this.running=false;if(this.again){this.again=false;this.schedule(300)}}},
+  async test(c){const res=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`,{headers:this.headers(c),cache:'no-store'});
+    if(!res.ok)throw await this.err(res);const r=await res.json();
+    if(r.private===false)throw new Error('That repo is public. Use a private repo so your workouts stay private.');
+    if(r.permissions&&!r.permissions.push)throw new Error('The token can read this repo but not write to it. Give it Contents: Read and write.')}
+};
+function localDoc(){return{sessions,tombs,gear:store}}
+function mergeLift(a,b){b=b||{};
+  const t={...(b.tombs||{})};for(const[k,v]of Object.entries(a.tombs||{}))if(!(t[k]>=v))t[k]=v;
+  const cut=Date.now()-400*864e5;for(const k in t)if(t[k]<cut)delete t[k];
+  const out={};for(const src of[b.sessions||{},a.sessions||{}])for(const x of Object.values(src)){if(!x||!x.id)continue;const c=out[x.id];if(!c||(x.updatedAt||0)>(c.updatedAt||0))out[x.id]=x}
+  for(const id in out)if(t[id]&&t[id]>=(out[id].updatedAt||0))delete out[id];
+  const ga=a.gear,gb=b.gear;const g=gb&&Array.isArray(gb.bars)&&(gb.updatedAt||0)>((ga&&ga.updatedAt)||0)?gb:ga;
+  return{app:'lift-log',schema:2,updated:new Date().toISOString(),sessions:out,tombs:t,gear:g}}
+function stableDoc(d){const s=d.sessions||{},t=d.tombs||{};return JSON.stringify([Object.keys(s).sort().map(k=>s[k]),Object.keys(t).sort().map(k=>[k,t[k]]),d.gear||null])}
+function applyDoc(d){
+  if(stableDoc(d)===stableDoc(localDoc()))return;
+  sessions=clone(d.sessions);tombs=clone(d.tombs);saveTombs();saveLocal();
+  if(d.gear&&JSON.stringify(d.gear)!==JSON.stringify(store)){store=clone(d.gear);try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}}
+  if(!cur.touched){
+    if(sessions[cur.id]){cur=clone(sessions[cur.id]);cur.ex.forEach(withGear);cur.touched=false}
+    else if(isEmpty(cur)){const day=cur.date===today()?pickDay(cur.date):cur.day;cur=fresh(day,cur.date);cur.touched=false}
+    renderAll()}else{renderHist();renderBars()}}
+function syncUI(){const on=Sync.on();$('#syform').hidden=on;$('#syon').hidden=!on;$('#syhint').hidden=on;
+  const i=$('#syinfo');i.classList.toggle('err',Sync.st==='error');
+  if(!on){i.textContent='Off on this device.';return}
+  const ago=Sync.cfg.lastSync?Math.round((Date.now()-Date.parse(Sync.cfg.lastSync))/6e4):null;
+  i.textContent=Sync.st==='syncing'?'Syncing…':(Sync.st==='error'||Sync.st==='offline')?Sync.msg:('On · '+Sync.cfg.owner+'/'+Sync.cfg.repo+(ago==null?'':' · synced '+(ago<1?'just now':ago<60?ago+' min ago':Math.round(ago/60)+' hr ago')));
+  if(Sync.st==='ok')status('Synced');else if(Sync.st==='syncing')status('Syncing…');else if(Sync.st==='error')status('Sync problem · see Sync')}
+$('#syform').addEventListener('submit',async e=>{e.preventDefault();const c={owner:$('#syOwner').value.trim(),repo:$('#syRepo').value.trim(),token:$('#syToken').value.trim()};
+  const i=$('#syinfo');if(!c.owner||!c.repo||!c.token){i.textContent='Fill in all three.';i.classList.add('err');return}
+  i.classList.remove('err');i.textContent='Checking…';
+  try{await Sync.test(c);Sync.cfg=c;Sync.save();$('#syToken').value='';syncUI();Sync.run()}catch(err){i.textContent=err.message;i.classList.add('err')}});
+$('#synow').onclick=()=>Sync.run();
+$('#syoff').onclick=e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again';setTimeout(()=>{delete b.dataset.armed;b.textContent='Turn off'},3000);return}
+  delete b.dataset.armed;b.textContent='Turn off';Sync.cfg=null;Sync.save();Sync.set('idle');status('Saved on this device')};
+$('#wsync').onclick=()=>$('#sync').scrollIntoView({behavior:'smooth'});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.schedule(200)});
+addEventListener('online',()=>Sync.schedule(200));
+
+const d0=today();load(pickDay(d0),d0);status('Saved on this device');syncUI();Sync.schedule(50);
 
 (async()=>{try{if(!window.claude||!claude.use)return;const[d,u]=await Promise.all([claude.use('db'),claude.use('user')]);if(!d||!u)return;const id=await u.id();if(!id)return;
   db=d;col=db.collection('data/users/'+id);let first=true;const lt=setTimeout(()=>status('Account sync not reachable yet'),10000);

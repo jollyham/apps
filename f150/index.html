@@ -304,7 +304,7 @@ h2{font-size:22px;font-weight:700;margin:26px 4px 10px;letter-spacing:.005em}
 
 <script>
 {
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const SEED = null; // your data comes in from a backup file, never from the code
 const KEY = 'truckLog.v1';
 const CATS = {
@@ -362,25 +362,31 @@ async function cloudWrite(fn){
 }
 const store = {
   async put(kind, item){
-    state.meta = {...(state.meta || {}), changedAt:new Date().toISOString()};
+    item.updated = new Date().toISOString();
+    state.meta = {...(state.meta || {}), changedAt:item.updated};
     const list = state[kind], i = list.findIndex(x => x.id === item.id);
     if (i >= 0) list[i] = item; else list.push(item);
     persist(); render();
     if (cloud) await cloudWrite(() => cloud[kind].doc(item.id).set(plain(item)));
+    Sync.schedule();
   },
   async del(kind, id){
-    state.meta = {...(state.meta || {}), changedAt:new Date().toISOString()};
+    const t = new Date().toISOString();
+    state.meta = {...(state.meta || {}), changedAt:t, tombs:{...((state.meta || {}).tombs || {}), [kind + ':' + id]:t}};
     state[kind] = state[kind].filter(x => x.id !== id);
     persist(); render();
     if (cloud) await cloudWrite(() => cloud[kind].doc(id).delete());
+    Sync.schedule();
   },
   async profile(){
     persist(); render();
     if (cloud) await cloudWrite(() => cloud.profile.set(plain({vehicle:state.vehicle || {}, meta:state.meta || {}})));
+    Sync.schedule();
   },
   async replaceAll(next){
     const old = {fuel:state.fuel.map(x => x.id), service:state.service.map(x => x.id)};
     state = next; needsSetup = false; persist(); render();
+    Sync.schedule(300);
     if (!cloud) return true;
     toast('Saving to your account…');
     let ok = true;
@@ -424,6 +430,129 @@ async function connectCloud(){
 function goLocal(){
   mode = 'local'; cloud = null;
   state = readJSON(KEY) || seedState(); needsSetup = !state.fuel.length && !state.service.length; if (!needsSetup) persist(); render();
+}
+
+
+/* ---------- GitHub sync ----------
+   Each device keeps its own copy and merges it with data.json in a private GitHub repo.
+   Every record carries an `updated` time and the newer copy wins; deletes leave a tombstone
+   so they don't come back from another device. Only runs outside Claude (mode 'local'). */
+const SYNC_KEY = 'truckLog.sync';
+function b64e(str){ const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); }
+function b64d(x){ const bin = atob(String(x).replace(/\s/g, '')); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); }
+const Sync = {
+  cfg: (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch(e){ return null; } })(),
+  st: 'idle', msg: '', timer: null, running: false, again: false,
+  on(){ return mode === 'local' && !!(this.cfg && this.cfg.token && this.cfg.owner && this.cfg.repo); },
+  save(){ try { if (this.cfg) localStorage.setItem(SYNC_KEY, JSON.stringify(this.cfg)); else localStorage.removeItem(SYNC_KEY); } catch(e){} },
+  url(c = this.cfg){ return `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/data.json`; },
+  headers(c = this.cfg){ return {Authorization:`Bearer ${c.token}`, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28'}; },
+  set(st, msg){ const was = this.st; this.st = st; this.msg = msg || ''; if (st === 'error' && was !== 'error') toast('Sync: ' + this.msg); if (tab === 'truck') render('truck'); },
+  schedule(ms = 1500){ if (!this.on()) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms); },
+  async err(res){
+    let m = 'GitHub error ' + res.status; try { const j = await res.json(); if (j.message) m += ': ' + j.message; } catch(e){}
+    if (res.status === 401) m = 'GitHub rejected the token. It may have expired.';
+    if (res.status === 403) m = 'The token can\'t write to this repo. It needs Contents: Read and write.';
+    if (res.status === 404) m = 'Can\'t see that repo. Check its name and that the token includes it.';
+    return new Error(m);
+  },
+  async get(){
+    const res = await fetch(this.url() + '?t=' + Date.now(), {headers:this.headers(), cache:'no-store'});
+    if (res.status === 404) return {data:null, sha:null};
+    if (!res.ok) throw await this.err(res);
+    const j = await res.json(), t = b64d(j.content || '');
+    return {data:t.trim() ? JSON.parse(t) : null, sha:j.sha};
+  },
+  async put(data, sha){
+    const body = {message:`Glovebox sync ${new Date().toLocaleString()}`, content:b64e(JSON.stringify(data, null, 1) + '\n'), ...(sha ? {sha} : {})};
+    const res = await fetch(this.url(), {method:'PUT', headers:{...this.headers(), 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (res.status === 409 || res.status === 422) return {conflict:true};
+    if (!res.ok) throw await this.err(res);
+    return {sha:(await res.json()).content.sha};
+  },
+  async run(){
+    if (!this.on()) return;
+    if (this.running) { this.again = true; return; }
+    if (!navigator.onLine) { this.set('offline', 'Offline. Changes sync when you\'re back online.'); return; }
+    this.running = true; this.set('syncing');
+    try {
+      for (let i = 0; ; i++) {
+        const remote = await this.get();
+        const merged = mergeTruck(localDoc(), remote.data);
+        if (!remote.data || stableDoc(remote.data) !== stableDoc(merged)) {
+          const r = await this.put(merged, remote.sha);
+          if (r.conflict) { if (i >= 4) throw new Error('Another device kept changing the data. Try again.'); continue; }
+        }
+        applyDoc(mergeTruck(localDoc(), merged));
+        this.cfg.lastSync = new Date().toISOString(); this.save();
+        this.set('ok'); break;
+      }
+    } catch(e) { this.set('error', e.message || String(e)); }
+    finally { this.running = false; if (this.again) { this.again = false; this.schedule(300); } }
+  },
+  async test(c){
+    const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, {headers:this.headers(c), cache:'no-store'});
+    if (!res.ok) throw await this.err(res);
+    const r = await res.json();
+    if (r.private === false) throw new Error('That repo is public. Use a private repo so your data stays private.');
+    if (r.permissions && !r.permissions.push) throw new Error('The token can read this repo but not write to it. Give it Contents: Read and write.');
+  }
+};
+function localDoc(){ const m = state.meta || {}; return {vehicle:state.vehicle || {}, vehicleUpdated:m.vehicleUpdated || '', fuel:state.fuel, service:state.service, tombs:m.tombs || {}}; }
+function mergeTruck(a, b){
+  b = b || {};
+  const tombs = {...(b.tombs || {})};
+  for (const [k, v] of Object.entries(a.tombs || {})) if (!(tombs[k] >= v)) tombs[k] = v;
+  const cutoff = new Date(Date.now() - 400 * 864e5).toISOString();
+  for (const k in tombs) if (tombs[k] < cutoff) delete tombs[k];
+  const list = kind => {
+    const map = new Map();
+    for (const r of [...(b[kind] || []), ...(a[kind] || [])]) { if (!r || !r.id) continue; const c = map.get(r.id); if (!c || (r.updated || '') > (c.updated || '')) map.set(r.id, r); }
+    return [...map.values()].filter(r => { const t = tombs[kind + ':' + r.id]; return !(t && t >= (r.updated || '')); });
+  };
+  const useA = !b.vehicle || (a.vehicleUpdated || '') > (b.vehicleUpdated || '');
+  return {app:'truck-log', schema:2, updated:new Date().toISOString(),
+    vehicle:useA ? a.vehicle : b.vehicle, vehicleUpdated:useA ? (a.vehicleUpdated || '') : (b.vehicleUpdated || ''),
+    fuel:list('fuel'), service:list('service'), tombs};
+}
+function stableDoc(d){
+  const byId = l => [...(l || [])].sort((x, y) => String(x.id).localeCompare(String(y.id)));
+  const t = d.tombs || {};
+  return JSON.stringify([d.vehicle || {}, d.vehicleUpdated || '', byId(d.fuel), byId(d.service), Object.keys(t).sort().map(k => [k, t[k]])]);
+}
+function applyDoc(d){
+  if (stableDoc(d) === stableDoc(localDoc())) return;
+  state.vehicle = d.vehicle || {}; state.fuel = d.fuel; state.service = d.service;
+  state.meta = {...(state.meta || {}), vehicleUpdated:d.vehicleUpdated, tombs:d.tombs};
+  if (state.fuel.length || state.service.length) needsSetup = false;
+  persist(); render();
+}
+function syncAgo(iso){ if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : fmtD(iso.slice(0, 10)); }
+function syncHTML(){
+  if (mode !== 'local') return '';
+  if (!Sync.on()) return `<h2>Sync</h2><div class="group">
+      <button class="row" data-act="sync-setup"><span class="ic" style="background:var(--green)">${ico('i-cycle')}</span><span class="main"><div class="t1">Sync across devices</div><div class="t2">Off</div></span>${ico('i-chev','chev')}</button></div>
+    <p class="note">Keeps your data in a private GitHub repo so every device you connect sees the same records.</p>`;
+  const t2 = Sync.st === 'syncing' ? 'Syncing…' : (Sync.st === 'error' || Sync.st === 'offline') ? Sync.msg : 'Synced ' + syncAgo(Sync.cfg.lastSync);
+  return `<h2>Sync</h2><div class="group">
+      <button class="row" data-act="sync-now"><span class="ic" style="background:var(--green)">${ico('i-cycle')}</span><span class="main"><div class="t1">Sync now</div><div class="t2 ${Sync.st === 'error' ? 'warn' : ''}">${esc(t2)}</div></span>${ico('i-chev','chev')}</button>
+      <button class="row" data-act="sync-off"><span class="ic" style="background:var(--ink3)">${ico('i-cycle')}</span><span class="main"><div class="t1">Turn off sync on this phone</div><div class="t2">${esc(Sync.cfg.owner + '/' + Sync.cfg.repo)}</div></span>${ico('i-chev','chev')}</button></div>`;
+}
+function syncSheet(){
+  const c = Sync.cfg || {};
+  const tokenRow = `<label class="row"><span class="lab">Token</span><input id="syToken" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+  openSheet('Sync', `
+    <div class="group form">${field('syOwner', 'Username', c.owner || 'jollyham')}${field('syRepo', 'Data repo', c.repo || 'glovebox-data')}${tokenRow}</div>
+    <p class="note">Use a fine-grained GitHub token that can only reach this one private repo, with <b>Contents: Read and write</b>. It's saved only on this phone.</p>
+    <p class="note" id="syMsg" style="color:var(--red)"></p>`,
+  () => {
+    const cfg = {owner:val('syOwner'), repo:val('syRepo'), token:val('syToken')};
+    if (!cfg.owner || !cfg.repo || !cfg.token) { $('#syMsg').textContent = 'Fill in all three.'; return false; }
+    $('#syMsg').style.color = 'var(--ink2)'; $('#syMsg').textContent = 'Checking…';
+    Sync.test(cfg).then(() => { Sync.cfg = cfg; Sync.save(); closeSheet(); toast('Sync is on'); Sync.run(); })
+      .catch(e => { $('#syMsg').style.color = 'var(--red)'; $('#syMsg').textContent = e.message; });
+    return false;
+  }, 'Connect');
 }
 
 /* ---------- calculations ---------- */
@@ -587,6 +716,7 @@ function setupHTML(){
       <button class="btn" data-act="import" style="margin-top:14px">${ico('i-import')}Restore from Backup</button>
     </div>
     <div class="group">
+      <button class="row" data-act="sync-setup"><span class="ic" style="background:var(--green)">${ico('i-cycle')}</span><span class="main"><div class="t1">Sync from GitHub</div><div class="t2">Already using Glovebox on another device</div></span>${ico('i-chev','chev')}</button>
       <button class="row" data-act="setup-empty"><span class="ic" style="background:var(--ink3)">${ico('i-plus')}</span><span class="main"><div class="t1">Start empty</div></span>${ico('i-chev','chev')}</button>
     </div>
     <p class="note">Your data stays on this phone. Export a backup now and then from the Truck tab and save it to Files or OneDrive.</p>`;
@@ -769,6 +899,7 @@ function renderTruck(c){
         <div>Spent since purchase<b>${money(c.fuelTotal + c.svcTotal, 0)}</b></div>
       </div>
     </div>
+    ${syncHTML()}
     <h2>Backup</h2>
     <div class="group">
       <button class="row" data-act="export"><span class="ic" style="background:var(--blue)">${ico('i-share')}</span><span class="main"><div class="t1">Export backup</div><div class="t2 ${due ? 'warn' : ''}">${lb ? 'Last backup ' + (lbDays === 0 ? 'today' : lbDays === 1 ? 'yesterday' : lbDays + ' days ago') : 'Never backed up'}</div></span>${ico('i-chev','chev')}</button>
@@ -914,7 +1045,7 @@ function vehicleForm(){
     const nv = {...v};
     [...F, ...G].forEach(([id,,k]) => nv[k] = val(id));
     nv.purchaseDate = val('vPDate'); nv.purchasePrice = num(val('vPrice'));
-    state.vehicle = nv; store.profile(); toast('Saved');
+    state.vehicle = nv; state.meta = {...(state.meta || {}), vehicleUpdated:new Date().toISOString()}; store.profile(); toast('Saved');
   });
 }
 
@@ -971,6 +1102,8 @@ function restoreFrom(text){
   let d;
   try { d = JSON.parse(text); } catch(e) { toast('That file isn\'t a backup'); return; }
   if (!d || d.app !== 'truck-log' || !Array.isArray(d.fuel) || !Array.isArray(d.service)) { toast('That file isn\'t a backup'); return; }
+  const tb = (state.meta || {}).tombs || {}, rt = new Date().toISOString();
+  for (const k of ['fuel', 'service']) d[k] = d[k].map(r => tb[k + ':' + r.id] ? {...r, updated:rt} : r);
   ask('Restore this backup?', `It has ${d.fuel.length} fill-ups and ${d.service.length} service records${d.exportedAt ? ', saved ' + fmtD(d.exportedAt.slice(0,10)) : ''}. Everything on this phone will be replaced.`, 'Restore', true, () => {
     store.replaceAll({app:'truck-log', schema:1, vehicle:d.vehicle || {}, fuel:d.fuel, service:d.service, meta:{...(state.meta || {}), restoredAt:new Date().toISOString(), lastBackup:new Date().toISOString(), changedAt:null}});
     if (!cloud) toast('Backup restored');
@@ -1010,17 +1143,25 @@ document.addEventListener('click', e => {
   else if (act === 'setup-load') { const src = setupSource().d; store.replaceAll({app:'truck-log', schema:1, vehicle:src.vehicle || {}, fuel:src.fuel, service:src.service, meta:{...(src.meta || {}), created:new Date().toISOString()}}); }
   else if (act === 'setup-empty') { store.replaceAll({...emptyState(), meta:{created:new Date().toISOString()}}); }
   else if (act === 'share-backup') { shareBackup(); }
+  else if (act === 'sync-setup') { syncSheet(); }
+  else if (act === 'sync-now') { Sync.run(); }
+  else if (act === 'sync-off') { ask('Turn off sync on this phone?', 'Your records stay on this phone and in GitHub. This only removes the token from this phone.', 'Turn Off', true, () => { Sync.cfg = null; Sync.save(); Sync.set('idle'); render('truck'); }); }
   else if (act === 'copy-backup') { copyBackup(); }
   else if (act === 'import') { $('#importFile').click(); }
   else if (act === 'del-fuel') { ask('Delete this fill-up?', 'This can\'t be undone.', 'Delete', true, () => { closeSheet(); store.del('fuel', b.dataset.id); toast('Deleted'); }); }
   else if (act === 'del-svc') { ask('Delete this record?', 'This can\'t be undone.', 'Delete', true, () => { closeSheet(); store.del('service', b.dataset.id); toast('Deleted'); }); }
-  else if (act === 'erase') { ask('Erase all data?', mode === 'cloud' ? 'Every fill-up, service record and truck detail will be removed from your account on all devices. Export a backup first if you might want it.' : 'Every fill-up, service record and truck detail on this phone will be removed. Export a backup first if you might want it.', 'Erase', true, async () => { await store.replaceAll({...emptyState(), meta:{lastBackup:(state.meta || {}).lastBackup}}); toast('Erased'); }); }
+  else if (act === 'erase') { ask('Erase all data?', mode === 'cloud' ? 'Every fill-up, service record and truck detail will be removed from your account on all devices. Export a backup first if you might want it.' : 'Every fill-up, service record and truck detail on this phone will be removed. Export a backup first if you might want it.', 'Erase', true, async () => { const t = new Date().toISOString(), tombs = {...((state.meta || {}).tombs || {})}; state.fuel.forEach(f => tombs['fuel:' + f.id] = t); state.service.forEach(x => tombs['service:' + x.id] = t); await store.replaceAll({...emptyState(), meta:{lastBackup:(state.meta || {}).lastBackup, tombs, vehicleUpdated:t}}); toast('Erased'); }); }
 });
 
 /* ---------- boot ---------- */
 renderActions();
 render('overview');
 if (IN_CLAUDE) connectCloud();
+else {
+  Sync.schedule(50);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Sync.schedule(200); });
+  window.addEventListener('online', () => Sync.schedule(200));
+}
 try {
   const seen = localStorage.getItem(KEY + '.version');
   if (seen && seen !== APP_VERSION) setTimeout(() => toast('Updated to version ' + APP_VERSION), 600);
