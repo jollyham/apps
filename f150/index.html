@@ -8,11 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="F-150">
+<meta name="apple-mobile-web-app-title" content="Glovebox">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<title>F-150 Log</title>
+<title>Glovebox</title>
 <style>
 /*
 VOICE: calm, precise, Apple-native; a tool you open at the pump
@@ -929,7 +929,7 @@ function exportSheet(){
     <p class="note" style="margin-top:14px">Choose <b>Save to Files</b>, then <b>OneDrive</b>, in the share sheet (or tap the OneDrive app if it shows). To restore, open the app on your new phone and tap Restore from backup.</p>`, null);
 }
 async function shareBackup(){
-  const name = `F150-backup-${todayISO()}.json`;
+  const name = `Glovebox-backup-${todayISO()}.json`;
   const json = backupJSON();
   if (!framed) try {
     const file = new File([json], name, {type:'application/json'});
