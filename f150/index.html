@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="F-150">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>F-150 Log</title>
+<style>
+/*
+VOICE: calm, precise, Apple-native; a tool you open at the pump
+IDEA: an iOS 27 system app for one truck: Liquid Glass chrome floating over grouped cards
+PICTURE: the MPG trend and the fuel / service ledgers themselves
+COLOUR and TYPE: system black/grouped grey, systemBlue accent, category hues from the old spreadsheet; SF Pro via -apple-system
+LAYOUT: large titles, inset grouped cards, floating glass tab bar and glass action pill, bottom sheets
+*/
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f2f2f7,#000);
+  --card:light-dark(#ffffff,#1c1c1e);
+  --card2:light-dark(#f2f2f7,#2c2c2e);
+  --ink:light-dark(#000,#fff);
+  --ink2:light-dark(rgba(60,60,67,.62),rgba(235,235,245,.62));
+  --ink3:light-dark(rgba(60,60,67,.32),rgba(235,235,245,.32));
+  --sep:light-dark(rgba(60,60,67,.18),rgba(84,84,88,.55));
+  --fill:light-dark(rgba(120,120,128,.12),rgba(120,120,128,.24));
+  --glass:light-dark(rgba(255,255,255,.62),rgba(40,40,44,.52));
+  --glass-edge:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.16));
+  --glass-shadow:light-dark(0 8px 32px rgba(0,0,0,.12),0 8px 32px rgba(0,0,0,.5));
+  --blue:light-dark(#007aff,#0a84ff);
+  --green:light-dark(#28a745,#30d158);
+  --red:light-dark(#ff3b30,#ff453a);
+  --orange:light-dark(#ff9500,#ff9f0a);
+  --indigo:light-dark(#5856d6,#5e5ce6);
+  --teal:light-dark(#00a3c4,#40c8e0);
+  --c-repair:var(--red);--c-upgrade:var(--indigo);--c-replacement:var(--green);--c-service:var(--orange);
+  --r:24px;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.55}
+.ambient i{position:absolute;border-radius:50%;filter:blur(70px)}
+.ambient i:nth-child(1){width:60vw;height:60vw;left:-15vw;top:-10vw;background:color-mix(in srgb,var(--blue) 45%,transparent)}
+.ambient i:nth-child(2){width:50vw;height:50vw;right:-18vw;top:30vh;background:color-mix(in srgb,var(--orange) 28%,transparent)}
+.ambient i:nth-child(3){width:55vw;height:55vw;left:10vw;bottom:-25vw;background:color-mix(in srgb,var(--indigo) 30%,transparent)}
+@media (prefers-color-scheme:light){.ambient{opacity:.35}}
+:root[data-theme=light] .ambient{opacity:.35}
+
+/* glass */
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);box-shadow:var(--glass-shadow),inset 0 1px 0 var(--glass-edge),inset 0 0 0 .5px var(--glass-edge)}
+
+/* top bar */
+.topbar{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(var(--safe-t) + 8px) 16px 8px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.topbar::before{content:"";position:absolute;inset:0;background:linear-gradient(var(--bg) 35%,transparent);opacity:0;transition:opacity .25s}
+.topbar.scrolled::before{opacity:.92}
+.topbar>*{position:relative;pointer-events:auto}
+.bar-title{position:absolute;left:50%;transform:translate(-50%,4px);font-weight:600;font-size:17px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.topbar.scrolled .bar-title{opacity:1;transform:translate(-50%,0)}
+.pill{display:flex;gap:2px;padding:4px;border-radius:999px}
+.pill button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+.pill button.accent{background:var(--blue);color:#fff;width:40px;height:40px;margin:2px}
+.pill button svg{width:22px;height:22px}
+.spacer{width:52px}
+
+/* views */
+main{position:relative;z-index:1;padding:calc(var(--safe-t) + 60px) 16px calc(var(--safe-b) + 120px);max-width:720px;margin:0 auto}
+.view{display:none;animation:fade .35s ease}
+.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.01em;margin:4px 4px 2px}
+.sub{color:var(--ink2);font-size:15px;margin:0 4px 18px}
+h2{font-size:22px;font-weight:700;margin:26px 4px 10px;letter-spacing:.005em}
+.month{font-size:20px;font-weight:700;color:var(--ink2);margin:22px 4px 10px}
+
+/* cards */
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;position:relative;overflow:hidden}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-height:104px}
+.stat .k{font-size:13px;color:var(--ink2);font-weight:500;display:flex;align-items:center;gap:6px}
+.stat .k svg{width:15px;height:15px}
+.stat .v{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.1;margin-top:auto}
+.stat .v small{font-size:15px;font-weight:600;color:var(--ink2);margin-left:3px}
+.stat .d{font-size:13px;color:var(--ink2)}
+.up{color:var(--green)!important}.down{color:var(--red)!important}
+
+.hero{padding:20px;background:
+  radial-gradient(120% 140% at 100% 0%,color-mix(in srgb,var(--blue) 38%,transparent),transparent 60%),
+  radial-gradient(90% 120% at 0% 100%,color-mix(in srgb,var(--indigo) 30%,transparent),transparent 60%),var(--card)}
+.hero .label{font-size:13px;font-weight:600;color:var(--ink2);text-transform:none}
+.hero .big{font-size:56px;font-weight:700;letter-spacing:-.025em;line-height:1;margin:6px 0 4px}
+.hero .big small{font-size:22px;font-weight:600;color:var(--ink2);margin-left:6px;letter-spacing:0}
+.hrow{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:15px;color:var(--ink2)}
+.hrow b{color:var(--ink);font-weight:600}
+.gauge{position:absolute;right:14px;top:16px;width:118px;height:70px;opacity:.95}
+
+.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.chart-head .t{font-size:17px;font-weight:600}
+.chart-head .s{font-size:13px;color:var(--ink2)}
+.fig{position:relative;height:200px;touch-action:pan-y}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;top:0;transform:translateX(-50%);background:var(--card2);border-radius:10px;padding:5px 9px;font-size:12px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.tip b{font-size:14px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:0}
+
+/* list rows (inset grouped) */
+.group{background:var(--card);border-radius:var(--r);overflow:hidden;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:52px;position:relative;width:100%;text-align:left}
+.row+.row::before{content:"";position:absolute;top:0;right:0;left:60px;border-top:.5px solid var(--sep)}
+.group.plain .row+.row::before{left:16px}
+.row .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff}
+.row .ic svg{width:19px;height:19px}
+.row .main{flex:1;min-width:0}
+.row .t1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t2{font-size:13px;color:var(--ink2);margin-top:1px}
+.row .val{font-size:17px;color:var(--ink2);text-align:right;white-space:nowrap}
+.row .val.strong{color:var(--ink);font-weight:600}
+.row .chev{width:14px;height:14px;color:var(--ink3);flex:none}
+.row:active{background:var(--fill)}
+.row.danger .t1{color:var(--red)}
+.row.link .t1{color:var(--blue)}
+
+/* fuel card */
+.fcard{display:block;width:100%;text-align:left;background:var(--card);border-radius:var(--r);padding:14px 16px;margin-bottom:10px;transition:transform .12s}
+.fcard:active{transform:scale(.985)}
+.fcard .top{display:flex;gap:12px;align-items:center}
+.badge-ic{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--blue) 18%,transparent);color:var(--blue)}
+.badge-ic svg{width:23px;height:23px}
+.fcard .d{font-size:17px;font-weight:600}
+.fcard .m{font-size:20px;font-weight:700;margin-top:1px}
+.fcard .r{margin-left:auto;text-align:right}
+.fcard .odo{font-size:17px;font-weight:600}
+.chip{display:inline-block;margin-top:4px;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+.fcard .bot{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;padding-top:11px;border-top:.5px solid var(--sep);font-size:15px;color:var(--ink2);align-items:center}
+.fcard .bot span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.fcard .bot svg{width:15px;height:15px;color:var(--blue)}
+.fcard .mpg{font-weight:700;font-size:16px}
+.warn{color:var(--orange)!important;font-weight:600}
+
+/* service */
+.seg{display:flex;background:var(--fill);border-radius:999px;padding:3px;margin-bottom:12px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1 0 auto;padding:7px 9px;border-radius:999px;font-size:14px;font-weight:600;color:var(--ink2);white-space:nowrap;transition:.2s}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.stack{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;margin:12px 0 4px}
+.stack i{display:block;height:100%}
+.cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:12px}
+.cats div{font-size:13px;color:var(--ink2)}
+.cats b{display:block;font-size:17px;color:var(--ink);font-weight:600}
+.cats i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.search{display:flex;align-items:center;gap:8px;background:var(--fill);border-radius:12px;padding:0 10px;height:40px;margin-bottom:12px}
+.search svg{width:17px;height:17px;color:var(--ink2)}
+.search input{flex:1;border:0;background:none;outline:none;font-size:17px;height:100%}
+.scard .t1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+.empty{text-align:center;color:var(--ink2);padding:40px 20px;font-size:15px}
+
+/* truck */
+.vehicle{padding:20px;background:radial-gradient(120% 120% at 0% 0%,color-mix(in srgb,var(--orange) 22%,transparent),transparent 55%),var(--card)}
+.vehicle .name{font-size:24px;font-weight:700}
+.vehicle .vin{font-size:14px;color:var(--ink2);margin-top:2px;letter-spacing:.04em}
+.vehicle svg.truck{width:120px;height:62px;position:absolute;right:12px;top:14px;color:var(--ink3)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:16px}
+.kv div{font-size:13px;color:var(--ink2)}
+.kv b{display:block;font-size:16px;color:var(--ink);font-weight:600;margin-top:1px;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--ink2);margin:-4px 16px 18px;line-height:1.4}
+.banner{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;margin-bottom:12px;font-size:14px;background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--ink)}
+.banner svg{width:20px;height:20px;color:var(--orange);flex:none}
+
+/* tab bar */
+.tabbar{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 10px);display:flex;gap:2px;padding:5px;border-radius:999px;width:min(calc(100% - 32px),420px)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px 6px;border-radius:999px;font-size:11px;font-weight:600;color:var(--ink);transition:color .2s,background .25s}
+.tabbar button svg{width:25px;height:25px}
+.tabbar button.on{color:var(--blue);background:var(--fill)}
+
+/* sheets */
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.38);opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:41;left:8px;right:8px;bottom:8px;max-width:640px;margin:0 auto;max-height:calc(100% - var(--safe-t) - 24px);border-radius:38px;background:var(--bg);transform:translateY(110%);transition:transform .42s cubic-bezier(.2,.9,.25,1);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -10px 50px rgba(0,0,0,.35)}
+.sheet.on{transform:none}
+.grabber{width:36px;height:5px;border-radius:3px;background:var(--ink3);margin:7px auto 0;flex:none}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:6px 14px 8px;flex:none}
+.sheet-head .st{font-size:17px;font-weight:600}
+.circ{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.circ svg{width:20px;height:20px}
+.circ.ok{background:var(--blue);color:#fff}
+.circ.ok:disabled{opacity:.35}
+.sheet-body{overflow-y:auto;padding:4px 16px calc(var(--safe-b) + 24px);-webkit-overflow-scrolling:touch}
+.form .row{min-height:50px;padding:10px 16px}
+.form .row::before{left:16px!important}
+.form label.row{cursor:text}
+.form .lab{flex:none;font-size:17px}
+.form input,.form textarea,.form select{flex:1;min-width:0;border:0;background:none;outline:none;text-align:right;font-size:17px;color:var(--ink);padding:4px 0}
+.form input::placeholder,.form textarea::placeholder{color:var(--ink3)}
+.form textarea{text-align:left;resize:none;min-height:66px;line-height:1.35}
+.form .unit{color:var(--ink2);font-size:17px;flex:none}
+.form .calc{color:var(--ink2)}
+.ghead{font-size:13px;color:var(--ink2);margin:16px 16px 6px;text-transform:uppercase;letter-spacing:.02em}
+.switch{position:relative;width:51px;height:31px;flex:none;margin-left:auto}
+.switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.switch span{position:absolute;inset:0;border-radius:999px;background:var(--fill);transition:.25s}
+.switch span::after{content:"";position:absolute;width:27px;height:27px;top:2px;left:2px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:.25s}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::after{left:22px}
+.total-line{display:flex;justify-content:space-between;font-size:15px;color:var(--ink2);padding:2px 16px 0}
+.total-line b{color:var(--ink)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:999px;font-size:17px;font-weight:600;background:var(--blue);color:#fff;margin-top:10px}
+.btn.secondary{background:var(--fill);color:var(--blue)}
+.btn.danger{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.btn svg{width:20px;height:20px}
+.hint{font-size:13px;color:var(--orange);margin:6px 16px 0}
+
+/* alert + toast */
+.alert{position:fixed;z-index:60;left:50%;top:50%;width:min(300px,calc(100% - 48px));transform:translate(-50%,-50%) scale(1.08);opacity:0;pointer-events:none;border-radius:30px;padding:22px 18px 14px;text-align:center;transition:.22s}
+.alert.on{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+.alert h3{margin:0 0 6px;font-size:17px}
+.alert p{margin:0 0 16px;font-size:14px;color:var(--ink2);line-height:1.35}
+.alert .acts{display:flex;gap:8px}
+.alert .acts button{flex:1;min-height:46px;border-radius:999px;background:var(--fill);font-weight:600}
+.alert .acts button.destroy{background:var(--red);color:#fff}
+.alert .acts button.primary{background:var(--blue);color:#fff}
+.toast{position:fixed;z-index:70;left:50%;top:calc(var(--safe-t) + 12px);transform:translate(-50%,-140%);padding:11px 18px;border-radius:999px;font-size:15px;font-weight:600;transition:transform .4s cubic-bezier(.2,.9,.25,1);white-space:nowrap}
+.toast.on{transform:translate(-50%,0)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:600px){.grid2{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="topbar" id="topbar">
+  <div class="spacer"></div>
+  <div class="bar-title" id="barTitle">Overview</div>
+  <div class="pill glass" id="actions"></div>
+</header>
+
+<main>
+  <section class="view on" id="v-overview"></section>
+  <section class="view" id="v-fuel"></section>
+  <section class="view" id="v-service"></section>
+  <section class="view" id="v-truck"></section>
+</main>
+
+<nav class="tabbar glass" id="tabbar" aria-label="Sections">
+  <button data-tab="overview" class="on"><svg viewBox="0 0 24 24"><use href="#i-gauge"/></svg>Overview</button>
+  <button data-tab="fuel"><svg viewBox="0 0 24 24"><use href="#i-fuel"/></svg>Fuel</button>
+  <button data-tab="service"><svg viewBox="0 0 24 24"><use href="#i-wrench"/></svg>Service</button>
+  <button data-tab="truck"><svg viewBox="0 0 24 24"><use href="#i-truck"/></svg>Truck</button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="grabber"></div>
+  <div class="sheet-head">
+    <button class="circ glass" id="sheetCancel" aria-label="Close"><svg viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
+    <div class="st" id="sheetTitle"></div>
+    <button class="circ ok" id="sheetSave" aria-label="Save"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+<div class="alert glass" id="alert" role="alertdialog"></div>
+<div class="toast glass" id="toast" role="status"></div>
+<input type="file" id="importFile" accept="application/json,.json" class="sr">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 17.5a9 9 0 1 1 15.6 0"/><path d="M12 13.5l4-4.5"/><circle cx="12" cy="13.5" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V20"/><path d="M3 20h12"/><path d="M6.5 7.5h5v3.5h-5z"/><path d="M14 10h1.6a1.4 1.4 0 0 1 1.4 1.4v4.1a1.25 1.25 0 0 0 2.5 0V8.6L17 6"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0 5.2 5.2l-8.6 8.6a2.1 2.1 0 0 1-3-3l8.6-8.6"/><path d="M14.7 6.3a4 4 0 0 1 4.9-2.6l-2.6 2.6.4 2.3 2.3.4 2.6-2.6a4 4 0 0 1-2.6 4.9"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 16.5V9.5h9V7h4.2l3.3 3.6 2.5.9v5"/><path d="M11.5 9.5v7"/><circle cx="6.5" cy="17" r="1.9"/><circle cx="17" cy="17" r="1.9"/><path d="M8.4 17h6.7"/><path d="M12.5 10.5h4.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2c-.3 0-.5.2-.7.4C9.6 6 6.5 10.4 6.5 14a5.5 5.5 0 0 0 11 0c0-3.6-3.1-8-4.8-10.4-.2-.2-.4-.4-.7-.4z"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4v16.5H20"/><path d="M7 15l4-4.5 3 2.5 5-6"/></symbol>
+    <symbol id="i-dollar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.3c-.4-.9-1.4-1.5-2.6-1.5-1.6 0-2.6.8-2.6 2s1.1 1.7 2.6 2 2.7.8 2.7 2.1-1.1 2.1-2.7 2.1c-1.3 0-2.3-.6-2.7-1.5M12 6.3v1.5M12 16v1.6"/></symbol>
+    <symbol id="i-road" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3.5L4.5 20.5M16 3.5l3.5 17M12 4v2.5M12 10.5v3M12 17.5v3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V3.5M8 7.2l4-3.8 4 3.8"/><path d="M8.5 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-2"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5V14M8 10.2l4 3.8 4-3.8"/><path d="M8.5 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5l4 4L8.5 19.5 4 20l.5-4.5z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17v.1"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></symbol>
+    <symbol id="i-cycle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-13.7 5.6M4 12a8 8 0 0 1 13.7-5.6"/><path d="M18 3v3.6h-3.6M6 21v-3.6h3.6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
+  </defs>
+</svg>
+
+<script>
+{
+const APP_VERSION = '1.2';
+const SEED = null; // your data comes in from a backup file, never from the code
+const KEY = 'truckLog.v1';
+const CATS = {
+  Repair:{color:'var(--c-repair)', icon:'i-bolt'},
+  Upgrade:{color:'var(--c-upgrade)', icon:'i-star'},
+  Replacement:{color:'var(--c-replacement)', icon:'i-cycle'},
+  Service:{color:'var(--c-service)', icon:'i-wrench'}
+};
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ico = (id, cls='') => `<svg viewBox="0 0 24 24" class="${cls}"><use href="#${id}"/></svg>`;
+const num = v => (v === '' || v === null || v === undefined || isNaN(+v)) ? null : +v;
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const money = (n, d=2) => n == null ? '—' : '$' + n.toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+const miles = n => n == null ? '—' : n.toLocaleString('en-US', {maximumFractionDigits:1});
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const parseD = iso => { const [y,m,d] = iso.split('-').map(Number); return new Date(y, m-1, d); };
+const fmtD = iso => iso ? `${MONTHS.at(+iso.slice(5,7)-1).slice(0,3)} ${+iso.slice(8,10)}, ${iso.slice(0,4)}` : '';
+const monthKey = iso => `${MONTHS.at(+iso.slice(5,7)-1)} ${iso.slice(0,4)}`;
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const daysAgo = iso => Math.round((parseD(todayISO()) - parseD(iso.slice(0,10))) / 864e5);
+
+/* ---------- storage ----------
+   Two homes for the data:
+   - inside Claude: your private space in the artifact's database (syncs across devices)
+   - anywhere else (e.g. GitHub Pages): this browser's own storage */
+const CACHE_KEY = 'truckLog.cloudCache';
+let framed = false; try { framed = window.self !== window.top; } catch(e) { framed = true; }
+const hasClaude = () => !!(window.claude && typeof window.claude.use === 'function');
+const IN_CLAUDE = hasClaude() || (framed && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+let mode = IN_CLAUDE ? 'connecting' : 'local';   // 'connecting' | 'cloud' | 'local'
+let memoryOnly = false, needsSetup = false, cloudNote = '';
+let cloud = null, downloadsNS = null;
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function readJSON(k){ try { const r = localStorage.getItem(k); if (r) { const d = JSON.parse(r); if (d && Array.isArray(d.fuel)) return d; } } catch(e){} return null; }
+function writeJSON(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } }
+const emptyState = () => ({app:'truck-log', schema:1, vehicle:{name:'My truck'}, fuel:[], service:[], meta:{}});
+function seedState(){ const d = clone(SEED || emptyState()); d.meta = {created:new Date().toISOString()}; return d; }
+let state = IN_CLAUDE ? (readJSON(CACHE_KEY) || emptyState()) : (readJSON(KEY) || seedState());
+function persist(){
+  if (mode === 'local') memoryOnly = !writeJSON(KEY, state);
+  else writeJSON(CACHE_KEY, state);
+}
+if (mode === 'local') { needsSetup = !state.fuel.length && !state.service.length; if (!needsSetup) persist(); }
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
+
+const plain = o => JSON.parse(JSON.stringify(o));
+async function cloudWrite(fn){
+  try { await fn(); return true; }
+  catch(e){
+    if (e && e.code === 'unavailable') { await new Promise(r => setTimeout(r, 600 + Math.random()*800)); try { await fn(); return true; } catch(e2){ e = e2; } }
+    toast(e && e.code === 'quota_exceeded' ? 'Storage is full. Delete some records.' : 'Couldn\'t save to your account. Try again.');
+    return false;
+  }
+}
+const store = {
+  async put(kind, item){
+    const list = state[kind], i = list.findIndex(x => x.id === item.id);
+    if (i >= 0) list[i] = item; else list.push(item);
+    persist(); render();
+    if (cloud) await cloudWrite(() => cloud[kind].doc(item.id).set(plain(item)));
+  },
+  async del(kind, id){
+    state[kind] = state[kind].filter(x => x.id !== id);
+    persist(); render();
+    if (cloud) await cloudWrite(() => cloud[kind].doc(id).delete());
+  },
+  async profile(){
+    persist(); render();
+    if (cloud) await cloudWrite(() => cloud.profile.set(plain({vehicle:state.vehicle || {}, meta:state.meta || {}})));
+  },
+  async replaceAll(next){
+    const old = {fuel:state.fuel.map(x => x.id), service:state.service.map(x => x.id)};
+    state = next; needsSetup = false; persist(); render();
+    if (!cloud) return true;
+    toast('Saving to your account…');
+    let ok = true;
+    for (const kind of ['fuel', 'service']) {
+      const keep = new Set(next[kind].map(x => x.id));
+      for (const id of old[kind]) if (!keep.has(id)) ok = (await cloudWrite(() => cloud[kind].doc(id).delete())) && ok;
+      for (const item of next[kind]) ok = (await cloudWrite(() => cloud[kind].doc(item.id).set(plain(item)))) && ok;
+    }
+    ok = (await cloudWrite(() => cloud.profile.set(plain({vehicle:next.vehicle || {}, meta:next.meta || {}})))) && ok;
+    if (ok) toast('All saved');
+    return ok;
+  }
+};
+
+async function connectCloud(){
+  for (let i = 0; i < 40 && !hasClaude(); i++) await new Promise(r => setTimeout(r, 100));
+  if (!hasClaude()) return goLocal();
+  claude.use('downloads').then(d => { downloadsNS = d; }).catch(() => {});
+  const timer = setTimeout(() => { if (mode !== 'local') { cloudNote = state.fuel.length ? 'Can\'t reach your account right now. This is the last copy saved on this phone.' : 'Can\'t reach your saved data yet. Check your connection.'; render(); } }, 10000);
+  let db = null, user = null, id = null;
+  try { [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); id = user ? await user.id() : null; } catch(e){}
+  if (!db || !id) { clearTimeout(timer); return goLocal(); }
+  const profile = db.doc('data/users/' + id + '/profile');
+  cloud = {profile, fuel:profile.collection('fuel'), service:profile.collection('service')};
+  const got = {}, sure = {fuel:false, service:false, profile:false};
+  const apply = () => {
+    if (!got.fuel || !got.service || !got.profile) return;
+    clearTimeout(timer); if (sure.fuel && sure.service && sure.profile) cloudNote = '';
+    const p = got.profile.data || {};
+    state = {app:'truck-log', schema:1, vehicle:p.vehicle || {name:'My truck'}, meta:p.meta || {}, fuel:got.fuel, service:got.service};
+    mode = 'cloud';
+    needsSetup = sure.fuel && sure.service && sure.profile && !got.profile.exists && !got.fuel.length && !got.service.length;
+    persist(); render();
+  };
+  const fail = e => { clearTimeout(timer); cloudNote = 'Lost the connection to your account. Reopen the app to reconnect.'; render(); };
+  const items = snap => snap.docs.map(d => ({...d.data(), id:d.id}));
+  cloud.fuel.onSnapshot(snap => { got.fuel = items(snap); sure.fuel = sure.fuel || !snap.metadata.fromCache; apply(); }, fail);
+  cloud.service.onSnapshot(snap => { got.service = items(snap); sure.service = sure.service || !snap.metadata.fromCache; apply(); }, fail);
+  profile.onSnapshot(snap => { got.profile = {exists:snap.exists, data:snap.exists ? clone(snap.data()) : null}; sure.profile = sure.profile || !snap.metadata.fromCache; apply(); }, fail);
+}
+function goLocal(){
+  mode = 'local'; cloud = null;
+  state = readJSON(KEY) || seedState(); needsSetup = !state.fuel.length && !state.service.length; if (!needsSetup) persist(); render();
+}
+
+/* ---------- calculations ---------- */
+function calc(){
+  const fuel = [...state.fuel].sort((a,b) => a.odometer - b.odometer || a.date.localeCompare(b.date));
+  let prev = null, lastFull = null, segGal = 0, segCost = 0, segOk = true;
+  let mpgMiles = 0, mpgGal = 0, costMiles = 0, costSum = 0;
+  const out = fuel.map((f, i) => {
+    const r = {...f, miles:null, mpg:null, cpm:null, first: i === 0};
+    if (prev) r.miles = +(f.odometer - prev.odometer).toFixed(1);
+    if (i === 0) { lastFull = f.partial ? null : f; prev = f; return r; }
+    if (f.gallons == null) segOk = false; else segGal += f.gallons;
+    segCost += f.total || 0;
+    if (!f.partial) {
+      if (lastFull) {
+        const m = f.odometer - lastFull.odometer;
+        r.segMiles = m;
+        if (segOk && segGal > 0) { r.mpg = m / segGal; mpgMiles += m; mpgGal += segGal; }
+        r.cpm = segCost / m; costMiles += m; costSum += segCost;
+      }
+      lastFull = f; segGal = 0; segCost = 0; segOk = true;
+    }
+    prev = f; return r;
+  });
+  const avg = mpgGal ? mpgMiles / mpgGal : null;
+  const withMpg = out.filter(f => f.mpg != null);
+  const svc = state.service.map(s => ({...s, cost:(s.partsCost||0) + (s.laborCost||0)}));
+  const odos = [...state.fuel.map(f=>f.odometer), ...state.service.map(s=>s.odometer)].filter(v => v != null);
+  const year = String(new Date().getFullYear());
+  return {
+    fuel: out, avg, withMpg,
+    best: withMpg.length ? Math.max(...withMpg.map(f=>f.mpg)) : null,
+    last: withMpg.at(-1) || null,
+    cpm: costMiles ? costSum / costMiles : null,
+    odo: odos.length ? Math.max(...odos) : null,
+    fuelYear: state.fuel.filter(f => f.date.startsWith(year)).reduce((a,f)=>a+(f.total||0),0),
+    svcYear: svc.filter(s => s.date.startsWith(year)).reduce((a,s)=>a+s.cost,0),
+    fuelTotal: state.fuel.reduce((a,f)=>a+(f.total||0),0),
+    gallons: state.fuel.reduce((a,f)=>a+(f.gallons||0),0),
+    svc, svcTotal: svc.reduce((a,s)=>a+s.cost,0), year
+  };
+}
+
+/* ---------- navigation ---------- */
+let tab = 'overview';
+const scrollPos = {};
+const TITLES = {overview:'Overview', fuel:'Fuel', service:'Service', truck:'Truck'};
+function go(t){
+  scrollPos[tab] = window.scrollY;
+  tab = t;
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + t));
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('#barTitle').textContent = t === 'overview' ? ((state.vehicle && state.vehicle.nickname) || 'Overview') : TITLES[t];
+  renderActions();
+  render(t);
+  window.scrollTo(0, scrollPos[t] || 0);
+  onScroll();
+}
+$('#tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
+function onScroll(){ $('#topbar').classList.toggle('scrolled', window.scrollY > 40); }
+window.addEventListener('scroll', onScroll, {passive:true});
+
+function renderActions(){
+  const a = $('#actions');
+  if (tab === 'fuel') a.innerHTML = `<button class="accent" data-act="add-fuel" aria-label="Add fill-up">${ico('i-plus')}</button>`;
+  else if (tab === 'service') a.innerHTML = `<button data-act="focus-search" aria-label="Search">${ico('i-search')}</button><button class="accent" data-act="add-service" aria-label="Add service record">${ico('i-plus')}</button>`;
+  else if (tab === 'truck') a.innerHTML = `<button data-act="edit-vehicle" aria-label="Edit truck details">${ico('i-pencil')}</button>`;
+  else a.innerHTML = `<button data-act="add-fuel" aria-label="Add fill-up">${ico('i-fuel')}</button><button class="accent" data-act="add-any" aria-label="Add">${ico('i-plus')}</button>`;
+}
+
+/* ---------- views ---------- */
+function render(t = tab){
+  const c = calc();
+  if (t === 'overview') renderOverview(c);
+  if (t === 'fuel') renderFuel(c);
+  if (t === 'service') renderService(c);
+  if (t === 'truck') renderTruck(c);
+}
+
+function gaugeSVG(v){
+  const lo = 8, hi = 18, p = Math.max(0, Math.min(1, ((v ?? lo) - lo) / (hi - lo)));
+  const a = Math.PI * (1 - p), cx = 59, cy = 62, r = 50;
+  const nx = cx + Math.cos(a) * (r - 12), ny = cy - Math.sin(a) * (r - 12);
+  const ticks = Array.from({length:11}, (_, i) => { const t = Math.PI * (1 - i/10); const r1 = r + 4, r2 = r + (i % 5 ? 8 : 11);
+    return `<line x1="${cx+Math.cos(t)*r1}" y1="${cy-Math.sin(t)*r1}" x2="${cx+Math.cos(t)*r2}" y2="${cy-Math.sin(t)*r2}" stroke="var(--ink3)" stroke-width="1.4" stroke-linecap="round"/>`; }).join('');
+  const arcEnd = `${cx + Math.cos(a)*r} ${cy - Math.sin(a)*r}`;
+  return `<svg class="gauge" viewBox="0 0 118 70" aria-hidden="true"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="var(--red)"/><stop offset=".5" stop-color="var(--orange)"/><stop offset="1" stop-color="var(--green)"/></linearGradient></defs>
+    <path d="M9 62A50 50 0 0 1 109 62" fill="none" stroke="var(--fill)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M9 62A50 50 0 0 1 ${arcEnd}" fill="none" stroke="url(#gg)" stroke-width="7" stroke-linecap="round"/>${ticks}
+    <line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="var(--ink)"/></svg>`;
+}
+
+function renderOverview(c){
+  const v = state.vehicle || {};
+  const lastDelta = c.last && c.avg ? c.last.mpg - c.avg : null;
+  const recent = [
+    ...c.fuel.map(f => ({kind:'fuel', date:f.date, odo:f.odometer, item:f})),
+    ...c.svc.map(s => ({kind:'svc', date:s.date, odo:s.odometer ?? 0, item:s}))
+  ].sort((a,b) => b.date.localeCompare(a.date) || b.odo - a.odo).slice(0, 5);
+  if (mode === 'connecting' && !state.fuel.length && !state.service.length) {
+    $('#v-overview').innerHTML = `<h1>${esc(v.nickname || 'F-150')}</h1><p class="sub">Loading your data…</p>${cloudNote ? `<div class="banner">${ico('i-alert')}<span>${esc(cloudNote)}</span></div>` : ''}`;
+    return;
+  }
+  if (needsSetup) { $('#v-overview').innerHTML = setupHTML(); return; }
+  $('#v-overview').innerHTML = `
+    ${cloudNote ? `<div class="banner">${ico('i-alert')}<span>${esc(cloudNote)}</span></div>` : ''}
+    <h1>${esc(v.nickname || 'Overview')}</h1>
+    <p class="sub">${esc(v.name || '')}${c.odo ? ' · ' + miles(c.odo) + ' mi' : ''}</p>
+    <div class="card hero">
+      ${gaugeSVG(c.avg)}
+      <div class="label">Average fuel economy</div>
+      <div class="big">${c.avg ? c.avg.toFixed(1) : '—'}<small>mpg</small></div>
+      <div class="hrow">
+        <span>Best <b>${c.best ? c.best.toFixed(1) : '—'}</b></span>
+        <span>Fill-ups <b>${state.fuel.length}</b></span>
+        <span>Gallons <b>${Math.round(c.gallons).toLocaleString()}</b></span>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="stat"><div class="k">${ico('i-trend')}Last fill-up</div><div class="v ${lastDelta == null ? '' : lastDelta >= 0 ? 'up' : 'down'}">${c.last ? c.last.mpg.toFixed(1) : '—'}<small>mpg</small></div><div class="d">${lastDelta == null ? '' : (lastDelta >= 0 ? '+' : '') + lastDelta.toFixed(1) + ' vs average'}</div></div>
+      <div class="stat"><div class="k">${ico('i-road')}Fuel cost</div><div class="v">${c.cpm ? '$' + c.cpm.toFixed(3) : '—'}</div><div class="d">per mile</div></div>
+      <div class="stat"><div class="k">${ico('i-fuel')}Fuel ${c.year}</div><div class="v">${money(c.fuelYear, 0)}</div><div class="d">${state.fuel.filter(f=>f.date.startsWith(c.year)).length} fill-ups</div></div>
+      <div class="stat"><div class="k">${ico('i-wrench')}Service ${c.year}</div><div class="v">${money(c.svcYear, 0)}</div><div class="d">${c.svc.filter(s=>s.date.startsWith(c.year)).length} records</div></div>
+    </div>
+    <div class="card">
+      <div class="chart-head"><span class="t">Fuel economy</span><span class="s">mpg per fill-up</span></div>
+      <div class="fig" id="mpgFig"><svg></svg><div class="tip"></div></div>
+      <div class="legend"><span><i style="background:var(--blue)"></i>Fill-up</span><span><i style="background:var(--ink2);height:2px;width:12px;border-radius:0"></i>Average ${c.avg ? c.avg.toFixed(1) : ''}</span></div>
+    </div>
+    <div class="card">
+      <div class="chart-head"><span class="t">Spending</span><span class="s">by month</span></div>
+      <div class="fig" id="spendFig" style="height:180px"><svg></svg><div class="tip"></div></div>
+      <div class="legend"><span><i style="background:var(--blue)"></i>Fuel</span><span><i style="background:var(--orange)"></i>Service</span></div>
+    </div>
+    <h2>Recent</h2>
+    <div class="group">${recent.map(rowFor).join('') || '<div class="empty">Nothing logged yet.</div>'}</div>`;
+  drawMpg(c); drawSpend(c);
+}
+
+function setupSource(){
+  const prev = readJSON(KEY);
+  if (prev && (prev.fuel.length || prev.service.length)) return {d:prev, label:'from the preview, including any changes you made there'};
+  return {d:seedState(), label:'from your spreadsheet and fuel screenshots'};
+}
+function setupHTML(){
+  const src = setupSource();
+  if (!src.d.fuel.length && !src.d.service.length) return `<h1>Welcome</h1><p class="sub">Let's get your truck's history in.</p>
+    <div class="card hero" style="padding:22px">
+      <div class="label">Moving from the Claude version?</div>
+      <div style="font-size:17px;margin:8px 0 4px;color:var(--ink2)">Pick your backup file (it ends in .json) from Files or OneDrive.</div>
+      <button class="btn" data-act="import" style="margin-top:14px">${ico('i-import')}Restore from Backup</button>
+    </div>
+    <div class="group">
+      <button class="row" data-act="setup-empty"><span class="ic" style="background:var(--ink3)">${ico('i-plus')}</span><span class="main"><div class="t1">Start empty</div></span>${ico('i-chev','chev')}</button>
+    </div>
+    <p class="note">Your data stays on this phone. Export a backup now and then from the Truck tab and save it to Files or OneDrive.</p>`;
+  return `<h1>Welcome</h1><p class="sub">Let's get your truck's history in.</p>
+    <div class="card hero" style="padding:22px">
+      <div class="label">Ready to load</div>
+      <div style="font-size:24px;font-weight:700;margin:8px 0 4px">${src.d.fuel.length} fill-ups · ${src.d.service.length} service records</div>
+      <div style="color:var(--ink2);font-size:15px">${esc(src.label)}</div>
+      <button class="btn" data-act="setup-load" style="margin-top:18px">${ico('i-import')}Load My F-150 History</button>
+    </div>
+    <div class="group">
+      <button class="row" data-act="import"><span class="ic" style="background:var(--green)">${ico('i-import')}</span><span class="main"><div class="t1">Restore from a backup file</div></span>${ico('i-chev','chev')}</button>
+      <button class="row" data-act="setup-empty"><span class="ic" style="background:var(--ink3)">${ico('i-plus')}</span><span class="main"><div class="t1">Start empty</div></span>${ico('i-chev','chev')}</button>
+    </div>
+    <p class="note">${mode === 'local' ? 'Your data stays on this phone. Export a backup now and then from the Truck tab.' : 'Your data is saved privately to your Claude account, so it\'s there on any device where you\'re signed in.'}</p>`;
+}
+function rowFor(e){
+  if (e.kind === 'fuel') {
+    const f = e.item;
+    return `<button class="row" data-open="fuel:${esc(f.id)}"><span class="ic" style="background:var(--blue)">${ico('i-fuel')}</span>
+      <span class="main"><div class="t1">Fill-up${f.partial ? ' (partial)' : ''}</div><div class="t2">${fmtD(f.date)} · ${miles(f.odometer)} mi</div></span>
+      <span class="val strong">${money(f.total)}</span>${ico('i-chev','chev')}</button>`;
+  }
+  const s = e.item, cat = CATS[s.category] || CATS.Service;
+  return `<button class="row scard" data-open="svc:${esc(s.id)}"><span class="ic" style="background:${cat.color}">${ico(cat.icon)}</span>
+    <span class="main"><div class="t1">${esc(s.description)}</div><div class="t2">${fmtD(s.date)}${s.odometer != null ? ' · ' + miles(s.odometer) + ' mi' : ''}</div></span>
+    <span class="val strong">${money(s.cost)}</span>${ico('i-chev','chev')}</button>`;
+}
+
+/* charts */
+const observers = [];
+function chart(id, draw){
+  const fig = document.getElementById(id); if (!fig) return;
+  const svg = fig.querySelector('svg');
+  const run = () => { const W = svg.clientWidth, H = svg.clientHeight; if (W > 0) draw(svg, W, H, fig); };
+  run();
+  const ro = new ResizeObserver(run); ro.observe(fig); observers.push(ro);
+}
+function drawMpg(c){
+  chart('mpgFig', (svg, W, H, fig) => {
+    const pts = c.withMpg;
+    if (pts.length < 2) { svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--ink2)" font-size="14">Log two full fill-ups to see a trend</text>`; return; }
+    const L = 30, R = 10, T = 30, B = 22;
+    const t0 = parseD(pts[0].date).getTime(), t1 = parseD(pts.at(-1).date).getTime();
+    const vals = pts.map(p => p.mpg);
+    const lo = Math.floor(Math.min(...vals) - .5), hi = Math.ceil(Math.max(...vals) + .5);
+    const X = d => L + (parseD(d).getTime() - t0) / (t1 - t0 || 1) * (W - L - R);
+    const Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const step = hi - lo > 6 ? 2 : 1;
+    let grid = '';
+    for (let v = lo; v <= hi; v += step) grid += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--sep)" stroke-width=".6"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${v}</text>`;
+    const months = []; const d0 = parseD(pts[0].date); const d1 = parseD(pts.at(-1).date);
+    for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d <= d1; d = new Date(d.getFullYear(), d.getMonth() + (W < 420 ? 2 : 1), 1)) months.push(d);
+    const mlab = months.map(d => { const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`; return `<text x="${X(iso)}" y="${H-4}" text-anchor="middle" font-size="11" fill="var(--ink2)">${MONTHS.at(d.getMonth()).slice(0,3)}</text>`; }).join('');
+    const line = pts.map((p,i) => `${i ? 'L' : 'M'}${X(p.date).toFixed(1)} ${Y(p.mpg).toFixed(1)}`).join('');
+    const area = `${line}L${X(pts.at(-1).date)} ${H-B}L${X(pts[0].date)} ${H-B}Z`;
+    const avgY = Y(c.avg);
+    svg.innerHTML = `<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue)" stop-opacity=".35"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${mlab}<path d="${area}" fill="url(#mg)"/>
+      <line x1="${L}" x2="${W-R}" y1="${avgY}" y2="${avgY}" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <path d="${line}" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+      ${pts.map((p,i) => `<circle cx="${X(p.date)}" cy="${Y(p.mpg)}" r="${i === pts.length-1 ? 5 : 3.2}" fill="${p.mpg >= c.avg ? 'var(--green)' : 'var(--red)'}" stroke="var(--card)" stroke-width="2"/>`).join('')}
+      <line class="cursor" x1="0" x2="0" y1="${T-6}" y2="${H-B}" stroke="var(--ink3)" stroke-width="1" opacity="0"/>`;
+    attachTip(fig, svg, pts.map(p => ({x:X(p.date), html:`<b>${p.mpg.toFixed(2)} mpg</b><br>${fmtD(p.date)}`})));
+  });
+}
+function drawSpend(c){
+  chart('spendFig', (svg, W, H, fig) => {
+    const map = new Map();
+    const add = (iso, k, v) => { const m = iso.slice(0,7); const o = map.get(m) || {fuel:0, svc:0}; o[k] += v; map.set(m, o); };
+    state.fuel.forEach(f => add(f.date, 'fuel', f.total || 0));
+    c.svc.forEach(s => add(s.date, 'svc', s.cost));
+    const keys = [...map.keys()].sort().slice(-12);
+    if (!keys.length) { svg.innerHTML = ''; return; }
+    const rows = keys.map(k => ({k, ...map.get(k)}));
+    const L = 40, R = 6, T = 30, B = 22, max = Math.max(...rows.map(r => r.fuel + r.svc)) || 1;
+    const nice = max > 2000 ? 1000 : max > 800 ? 500 : 200, top = Math.ceil(max / nice) * nice;
+    const bw = (W - L - R) / rows.length, Y = v => T + (1 - v / top) * (H - T - B);
+    let grid = '';
+    for (let v = 0; v <= top; v += nice) grid += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--sep)" stroke-width=".6"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${v >= 1000 ? (v/1000) + 'k' : v}</text>`;
+    const w = Math.min(26, bw * .62);
+    const bars = rows.map((r,i) => { const x = L + bw*i + (bw-w)/2, yf = Y(r.fuel), ys = Y(r.fuel + r.svc);
+      return `<rect x="${x}" y="${yf}" width="${w}" height="${H-B-yf}" rx="3" fill="var(--blue)"/>${r.svc ? `<rect x="${x}" y="${ys}" width="${w}" height="${Math.max(0, yf-ys-1.5)}" rx="3" fill="var(--orange)"/>` : ''}
+      <text x="${x + w/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="var(--ink2)">${MONTHS.at(+r.k.slice(5)-1).slice(0, W < 380 ? 1 : 3)}</text>`; }).join('');
+    svg.innerHTML = grid + bars + `<line class="cursor" x1="0" x2="0" y1="${T-6}" y2="${H-B}" stroke="var(--ink3)" stroke-width="1" opacity="0"/>`;
+    attachTip(fig, svg, rows.map((r,i) => ({x:L + bw*i + bw/2, html:`<b>${money(r.fuel + r.svc, 0)}</b> · ${MONTHS.at(+r.k.slice(5)-1).slice(0,3)} ${r.k.slice(0,4)}<br>Fuel ${money(r.fuel,0)} · Service ${money(r.svc,0)}`})));
+  });
+}
+function attachTip(fig, svg, pts){
+  const tip = fig.querySelector('.tip'), cur = svg.querySelector('.cursor');
+  const show = e => {
+    const r = fig.getBoundingClientRect(); const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    let best = pts[0]; for (const p of pts) if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
+    tip.innerHTML = best.html; tip.style.opacity = 1;
+    const half = tip.offsetWidth / 2; tip.style.left = Math.max(half, Math.min(r.width - half, best.x)) + 'px';
+    cur.setAttribute('x1', best.x); cur.setAttribute('x2', best.x); cur.setAttribute('opacity', 1);
+  };
+  const hide = () => { tip.style.opacity = 0; cur.setAttribute('opacity', 0); };
+  fig.onpointermove = show; fig.onpointerdown = show; fig.onpointerleave = hide;
+  fig.ontouchend = () => setTimeout(hide, 1600);
+}
+
+function renderFuel(c){
+  const list = [...c.fuel].sort((a,b) => b.odometer - a.odometer);
+  let html = `<h1>Fuel</h1><p class="sub">${state.fuel.length} fill-ups · ${money(c.fuelTotal, 0)} total</p>
+    <div class="grid2">
+      <div class="stat"><div class="k">${ico('i-trend')}Average</div><div class="v">${c.avg ? c.avg.toFixed(2) : '—'}<small>mpg</small></div></div>
+      <div class="stat"><div class="k">${ico('i-road')}Cost per mile</div><div class="v">${c.cpm ? '$' + c.cpm.toFixed(3) : '—'}</div></div>
+    </div>`;
+  const missing = list.filter(f => f.gallons == null);
+  if (missing.length) html += `<div class="banner">${ico('i-alert')}<span>${missing.length} fill-up${missing.length > 1 ? 's are' : ' is'} missing gallons, so ${missing.length > 1 ? 'their' : 'its'} mpg can't be worked out. Tap ${missing.length > 1 ? 'them' : 'it'} to add the amount.</span></div>`;
+  let cur = '';
+  for (const f of list) {
+    const mk = monthKey(f.date);
+    if (mk !== cur) { html += `<div class="month">${mk}</div>`; cur = mk; }
+    let stats;
+    if (f.first) stats = `<span>${ico('i-check')}First fill-up</span>`;
+    else if (f.partial) stats = `<span>${ico('i-trend')}Partial fill</span>`;
+    else if (f.mpg != null) stats = `<span>${ico('i-trend')}<b class="mpg ${f.mpg >= c.avg ? 'up' : 'down'}">${f.mpg.toFixed(2)} mpg</b></span>${f.cpm != null ? `<span>${ico('i-dollar')}$${f.cpm.toFixed(3)}/mi</span>` : ''}`;
+    else stats = `<span class="warn">${ico('i-alert')}Add gallons to see mpg</span>`;
+    html += `<button class="fcard" data-open="fuel:${esc(f.id)}">
+      <div class="top"><span class="badge-ic">${ico('i-fuel')}</span>
+        <span><div class="d">${fmtD(f.date)}</div><div class="m">${money(f.total)}</div></span>
+        <span class="r"><div class="odo">${miles(f.odometer)} mi</div>${f.miles != null ? `<span class="chip">+${miles(f.miles)} mi</span>` : ''}</span></div>
+      <div class="bot">${f.gallons != null ? `<span>${ico('i-drop')}${f.gallons} gal · $${f.price != null ? f.price.toFixed(3) : '—'}/gal</span>` : ''}${stats}</div>
+    </button>`;
+  }
+  if (!list.length) html += `<div class="empty">No fill-ups yet. Tap + to add your first one.</div>`;
+  $('#v-fuel').innerHTML = html;
+}
+
+let svcFilter = 'All', svcQuery = '';
+function renderService(c){
+  const totals = Object.keys(CATS).map(k => ({k, v:c.svc.filter(s => s.category === k).reduce((a,s)=>a+s.cost,0)}));
+  let html = `<h1>Service</h1><p class="sub">${c.svc.length} records · ${money(c.svcTotal, 0)} total</p>
+    <div class="card"><div class="chart-head"><span class="t">${money(c.svcTotal)}</span><span class="s">parts + labor</span></div>
+      <div class="stack">${totals.filter(t => t.v > 0).map(t => `<i style="width:${(t.v / (c.svcTotal || 1) * 100).toFixed(2)}%;background:${CATS[t.k].color}"></i>`).join('')}</div>
+      <div class="cats">${totals.map(t => `<div><i style="background:${CATS[t.k].color}"></i>${t.k}<b>${money(t.v)}</b></div>`).join('')}</div></div>
+    <div class="seg" role="tablist">${['All', ...Object.keys(CATS)].map(k => `<button data-filter="${k}" class="${svcFilter === k ? 'on' : ''}">${k}</button>`).join('')}</div>
+    <label class="search">${ico('i-search')}<input id="svcSearch" type="search" placeholder="Search parts, shops, notes" value="${esc(svcQuery)}" enterkeyhint="search"></label>
+    <div id="svcList">${svcListHTML(c)}</div>`;
+  $('#v-service').innerHTML = html;
+  const inp = $('#svcSearch');
+  inp.addEventListener('input', () => { svcQuery = inp.value; $('#svcList').innerHTML = svcListHTML(calc()); });
+}
+function svcListHTML(c){
+  const q = svcQuery.trim().toLowerCase();
+  const list = c.svc.filter(s => (svcFilter === 'All' || s.category === svcFilter) &&
+      (!q || [s.description, s.brand, s.partNumber, s.doneBy, s.notes, s.ref, s.category].join(' ').toLowerCase().includes(q)))
+    .sort((a,b) => b.date.localeCompare(a.date) || (b.odometer ?? 0) - (a.odometer ?? 0));
+  let html = '', cur = '', open = false;
+  for (const s of list) {
+    const mk = monthKey(s.date);
+    if (mk !== cur) { if (open) html += `</div>`; html += `<div class="month">${mk}</div><div class="group">`; cur = mk; open = true; }
+    html += rowFor({kind:'svc', item:s});
+  }
+  if (open) html += `</div>`;
+  if (!list.length) html += `<div class="empty">${q || svcFilter !== 'All' ? 'No matching records.' : 'No service records yet. Tap + to add one.'}</div>`;
+  return html;
+}
+
+function renderTruck(c){
+  const v = state.vehicle || {};
+  const lb = state.meta && state.meta.lastBackup;
+  const lbDays = lb ? daysAgo(lb) : null;
+  const due = lbDays == null || lbDays > 14;
+  $('#v-truck').innerHTML = `<h1>Truck</h1><p class="sub">Details, backup and settings</p>
+    ${cloudNote ? `<div class="banner">${ico('i-alert')}<span>${esc(cloudNote)}</span></div>` : ''}
+    ${memoryOnly ? `<div class="banner">${ico('i-alert')}<span>This browser isn't saving changes. Export a backup before you close it.</span></div>` : ''}
+    <div class="card vehicle">${ico('i-truck','truck')}
+      <div class="name">${esc(v.name || 'My truck')}</div><div class="vin">${esc(v.vin || 'Add a VIN')}</div>
+      <div class="kv">
+        <div>Odometer<b>${c.odo ? miles(c.odo) + ' mi' : '—'}</b></div>
+        <div>Plate<b>${esc(v.plate || '—')}</b></div>
+        <div>Purchased<b>${v.purchaseDate ? fmtD(v.purchaseDate) : '—'}</b></div>
+        <div>Price<b>${v.purchasePrice != null && v.purchasePrice !== '' ? money(+v.purchasePrice, 0) : '—'}</b></div>
+        <div>Insurance<b>${esc(v.insurer || '—')}</b></div>
+        <div>Policy<b>${esc(v.policy || '—')}</b></div>
+        <div>Driver<b>${esc(v.driver || '—')}</b></div>
+        <div>Spent since purchase<b>${money(c.fuelTotal + c.svcTotal, 0)}</b></div>
+      </div>
+    </div>
+    <h2>Backup</h2>
+    <div class="group">
+      <button class="row" data-act="export"><span class="ic" style="background:var(--blue)">${ico('i-share')}</span><span class="main"><div class="t1">Export backup</div><div class="t2 ${due ? 'warn' : ''}">${lb ? 'Last backup ' + (lbDays === 0 ? 'today' : lbDays === 1 ? 'yesterday' : lbDays + ' days ago') : 'Never backed up'}</div></span>${ico('i-chev','chev')}</button>
+      <button class="row" data-act="import"><span class="ic" style="background:var(--green)">${ico('i-import')}</span><span class="main"><div class="t1">Restore from backup</div><div class="t2">${mode === 'local' ? 'Replaces what\'s on this phone' : 'Replaces everything saved'}</div></span>${ico('i-chev','chev')}</button>
+    </div>
+    <p class="note">${mode === 'local' ? 'Your data lives only on this phone. ' : 'Your data is saved privately to your Claude account. '}A backup is one file with every fill-up, service record and truck detail. Save it to Files or email it to yourself, and restore it on any phone.</p>
+    <h2>Data</h2>
+    <div class="group plain">
+      <div class="row"><span class="main"><div class="t1">Fill-ups</div></span><span class="val">${state.fuel.length}</span></div>
+      <div class="row"><span class="main"><div class="t1">Service records</div></span><span class="val">${state.service.length}</span></div>
+      <div class="row"><span class="main"><div class="t1">Saved to</div></span><span class="val">${mode === 'cloud' ? 'Your Claude account' : mode === 'connecting' ? 'Connecting…' : 'This device'}</span></div>
+      <div class="row"><span class="main"><div class="t1">Version</div></span><span class="val">${APP_VERSION}</span></div>
+    </div>
+    <div class="group plain"><button class="row danger" data-act="erase"><span class="main"><div class="t1">Erase all data</div></span></button></div>`;
+}
+
+/* ---------- sheets / forms ---------- */
+let sheetSave = null;
+function openSheet(title, body, onSave, okLabel){
+  $('#sheetTitle').textContent = title;
+  $('#sheetBody').innerHTML = body;
+  $('#sheetBody').scrollTop = 0;
+  $('#sheetBody').querySelectorAll('textarea').forEach(t => { const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }; requestAnimationFrame(fit); t.addEventListener('input', fit); });
+  sheetSave = onSave;
+  $('#sheetSave').style.visibility = onSave ? 'visible' : 'hidden';
+  $('#sheetSave').setAttribute('aria-label', okLabel || 'Save');
+  $('#scrim').classList.add('on'); $('#sheet').classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet(){
+  $('#scrim').classList.remove('on'); $('#sheet').classList.remove('on');
+  document.body.style.overflow = ''; sheetSave = null;
+}
+$('#sheetCancel').onclick = closeSheet;
+$('#scrim').onclick = () => { const a = $('#alert'); if (a.classList.contains('on')) { a.classList.remove('on'); if (!$('#sheet').classList.contains('on')) $('#scrim').classList.remove('on'); } else closeSheet(); };
+$('#sheetSave').onclick = () => { if (sheetSave && sheetSave() !== false) closeSheet(); };
+// drag the grabber to dismiss
+{
+  let y0 = null; const sh = $('#sheet');
+  sh.addEventListener('touchstart', e => { if (e.target.closest('.grabber,.sheet-head')) y0 = e.touches[0].clientY; }, {passive:true});
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; const dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`; }, {passive:true});
+  sh.addEventListener('touchend', e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; sh.style.transition = ''; sh.style.transform = ''; y0 = null; if (dy > 110) closeSheet(); });
+}
+
+const field = (id, label, value, opts = {}) => `<label class="row"><span class="lab">${label}</span>
+  <input id="${id}" type="${opts.type || 'text'}" ${opts.mode ? `inputmode="${opts.mode}"` : ''} ${opts.step ? `step="${opts.step}"` : ''} placeholder="${esc(opts.ph || '')}" value="${esc(value ?? '')}" autocomplete="off">${opts.unit ? `<span class="unit">${opts.unit}</span>` : ''}</label>`;
+const area = (id, label, value) => `<div class="ghead">${label}</div><div class="group form"><label class="row"><textarea id="${id}" rows="3" placeholder="Optional">${esc(value ?? '')}</textarea></label></div>`;
+const val = id => document.getElementById(id).value.trim();
+
+function fuelForm(f){
+  const isNew = !f;
+  f = f || {date:todayISO(), odometer:'', gallons:'', price:'', total:'', partial:false, notes:''};
+  const lastOdo = Math.max(0, ...state.fuel.filter(x => x.id !== f.id).map(x => x.odometer));
+  openSheet(isNew ? 'New Fill-Up' : 'Fill-Up', `
+    <div class="group form">
+      ${field('fDate', 'Date', f.date, {type:'date'})}
+      ${field('fOdo', 'Odometer', f.odometer, {mode:'decimal', ph: lastOdo ? miles(lastOdo) : '0', unit:'mi'})}
+    </div>
+    <div id="odoHint"></div>
+    <div class="ghead">Fuel</div>
+    <div class="group form">
+      ${field('fGal', 'Gallons', f.gallons, {mode:'decimal', ph:'0.000', unit:'gal'})}
+      ${field('fPrice', 'Price', f.price, {mode:'decimal', ph:'0.000', unit:'$/gal'})}
+      ${field('fTotal', 'Total', f.total, {mode:'decimal', ph:'0.00', unit:'$'})}
+      <label class="row"><span class="lab">Partial fill</span><span class="switch"><input id="fPartial" type="checkbox" ${f.partial ? 'checked' : ''}><span></span></span></label>
+    </div>
+    <p class="note" style="margin-top:6px">Enter any two of gallons, price and total; the third fills in. Turn on Partial if you didn't fill the tank.</p>
+    ${area('fNotes', 'Notes', f.notes)}
+    ${isNew ? '' : `<button class="btn danger" data-act="del-fuel" data-id="${esc(f.id)}">Delete Fill-Up</button>`}`,
+  () => {
+    const d = {date:val('fDate'), odometer:num(val('fOdo')), gallons:num(val('fGal')), price:num(val('fPrice')), total:num(val('fTotal')), partial:$('#fPartial').checked, notes:val('fNotes')};
+    if (!d.date || d.odometer == null) { toast('Add a date and odometer'); return false; }
+    if (d.total == null && d.gallons != null && d.price != null) d.total = +(d.gallons * d.price).toFixed(2);
+    store.put('fuel', {...(isNew ? {} : f), ...d, id:isNew ? uid() : f.id});
+    toast(isNew ? 'Fill-up added' : 'Saved');
+  });
+  // auto-calc: whichever field you didn't touch last gets computed
+  const order = [];
+  const ids = ['fGal','fPrice','fTotal'];
+  ids.forEach(id => $('#' + id).addEventListener('input', () => {
+    const i = order.indexOf(id); if (i >= 0) order.splice(i, 1); order.push(id);
+    const g = num(val('fGal')), p = num(val('fPrice')), t = num(val('fTotal'));
+    const target = ids.find(x => !order.slice(-2).includes(x));
+    if (order.length < 2) return;
+    if (target === 'fTotal' && g != null && p != null) $('#fTotal').value = (g * p).toFixed(2);
+    if (target === 'fGal' && t != null && p) $('#fGal').value = (t / p).toFixed(3);
+    if (target === 'fPrice' && t != null && g) $('#fPrice').value = (t / g).toFixed(3);
+  }));
+  $('#fOdo').addEventListener('input', () => {
+    const o = num(val('fOdo'));
+    $('#odoHint').innerHTML = isNew && o != null && lastOdo && o <= lastOdo ? `<p class="hint">That's at or below your last fill-up (${miles(lastOdo)} mi).</p>` : '';
+  });
+}
+
+function serviceForm(s){
+  const isNew = !s;
+  s = s || {category:'Service', date:todayISO(), odometer:'', description:'', brand:'', partNumber:'', partsCost:'', laborCost:'', doneBy:'', ref:'', notes:''};
+  let cat = s.category;
+  openSheet(isNew ? 'New Record' : 'Service Record', `
+    <div class="seg" id="catSeg">${Object.keys(CATS).map(k => `<button type="button" data-cat="${k}" class="${k === cat ? 'on' : ''}">${k}</button>`).join('')}</div>
+    <div class="group form"><label class="row"><textarea id="sDesc" rows="2" style="min-height:48px;font-weight:600" placeholder="What was done? e.g. Oil and filter change">${esc(s.description ?? '')}</textarea></label></div>
+    <div class="group form">
+      ${field('sDate', 'Date', s.date, {type:'date'})}
+      ${field('sOdo', 'Odometer', s.odometer, {mode:'decimal', ph:'Optional', unit:'mi'})}
+      ${field('sBy', 'Done by', s.doneBy, {ph:'Me, shop name…'})}
+    </div>
+    <div class="ghead">Cost</div>
+    <div class="group form">
+      ${field('sParts', 'Parts', s.partsCost, {mode:'decimal', ph:'0.00', unit:'$'})}
+      ${field('sLabor', 'Labor', s.laborCost, {mode:'decimal', ph:'0.00', unit:'$'})}
+    </div>
+    <div class="total-line"><span>Total</span><b id="sTotal"></b></div>
+    <div class="ghead">Parts</div>
+    <div class="group form">
+      ${field('sBrand', 'Brand', s.brand, {ph:'Optional'})}
+      ${field('sPN', 'Part #', s.partNumber, {ph:'Optional'})}
+      ${field('sRef', 'Receipt', s.ref, {ph:'Invoice or file name'})}
+    </div>
+    ${area('sNotes', 'Notes', s.notes)}
+    ${isNew ? '' : `<button class="btn danger" data-act="del-svc" data-id="${esc(s.id)}">Delete Record</button>`}`,
+  () => {
+    const d = {category:cat, date:val('sDate'), odometer:num(val('sOdo')), description:val('sDesc'), doneBy:val('sBy'), partsCost:num(val('sParts')), laborCost:num(val('sLabor')), brand:val('sBrand'), partNumber:val('sPN'), ref:val('sRef'), notes:val('sNotes')};
+    if (!d.description || !d.date) { toast('Add what was done and a date'); return false; }
+    store.put('service', {...(isNew ? {} : s), ...d, id:isNew ? uid() : s.id});
+    toast(isNew ? 'Record added' : 'Saved');
+  });
+  const upd = () => $('#sTotal').textContent = money((num(val('sParts')) || 0) + (num(val('sLabor')) || 0));
+  ['sParts','sLabor'].forEach(id => $('#' + id).addEventListener('input', upd)); upd();
+  $('#catSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.cat; $('#catSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+}
+
+function vehicleForm(){
+  const v = state.vehicle || {};
+  const F = [['vName','Name','name'],['vNick','Short name','nickname'],['vVin','VIN','vin'],['vPlate','Plate','plate'],['vDriver','Driver','driver']];
+  const G = [['vInsurer','Company','insurer'],['vPolicy','Policy #','policy']];
+  openSheet('Truck Details', `
+    <div class="group form">${F.map(([id,l,k]) => field(id, l, v[k])).join('')}</div>
+    <div class="ghead">Purchase</div>
+    <div class="group form">${field('vPDate', 'Date', v.purchaseDate, {type:'date'})}${field('vPrice', 'Price', v.purchasePrice, {mode:'decimal', unit:'$'})}</div>
+    <div class="ghead">Insurance</div>
+    <div class="group form">${G.map(([id,l,k]) => field(id, l, v[k])).join('')}</div>`,
+  () => {
+    const nv = {...v};
+    [...F, ...G].forEach(([id,,k]) => nv[k] = val(id));
+    nv.purchaseDate = val('vPDate'); nv.purchasePrice = num(val('vPrice'));
+    state.vehicle = nv; store.profile(); toast('Saved');
+  });
+}
+
+function chooseAdd(){
+  openSheet('Add', `<div class="group">
+    <button class="row" data-act="add-fuel"><span class="ic" style="background:var(--blue)">${ico('i-fuel')}</span><span class="main"><div class="t1">Fill-up</div><div class="t2">Gallons, price, odometer</div></span>${ico('i-chev','chev')}</button>
+    <button class="row" data-act="add-service"><span class="ic" style="background:var(--orange)">${ico('i-wrench')}</span><span class="main"><div class="t1">Service record</div><div class="t2">Repair, upgrade, replacement or service</div></span>${ico('i-chev','chev')}</button>
+  </div>`, null);
+}
+
+/* ---------- backup ---------- */
+function backupJSON(){
+  return JSON.stringify({app:'truck-log', schema:1, exportedAt:new Date().toISOString(), version:APP_VERSION, vehicle:state.vehicle, fuel:state.fuel, service:state.service}, null, 1);
+}
+function markBackedUp(){ state.meta = {...(state.meta || {}), lastBackup:new Date().toISOString()}; store.profile(); }
+function exportSheet(){
+  openSheet('Export Backup', `
+    <div class="card" style="text-align:center;padding:22px 16px">
+      <div class="badge-ic" style="margin:0 auto 10px;width:56px;height:56px">${ico('i-shield')}</div>
+      <div style="font-weight:600;font-size:17px">${state.fuel.length} fill-ups · ${state.service.length} service records</div>
+      <div class="t2" style="color:var(--ink2);font-size:14px;margin-top:4px">plus your truck details, in one file</div>
+    </div>
+    <button class="btn" data-act="share-backup">${ico('i-share')}Save or Share File</button>
+    <button class="btn secondary" data-act="copy-backup">${ico('i-copy')}Copy as Text</button>
+    <p class="note" style="margin-top:14px">Choose <b>Save to Files</b>, then <b>OneDrive</b>, in the share sheet (or tap the OneDrive app if it shows). To restore, open the app on your new phone and tap Restore from backup.</p>`, null);
+}
+async function shareBackup(){
+  const name = `F150-backup-${todayISO()}.json`;
+  const json = backupJSON();
+  if (!framed) try {
+    const file = new File([json], name, {type:'application/json'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) {
+      await navigator.share({files:[file], title:name});
+      markBackedUp(); closeSheet(); toast('Backup saved'); return;
+    }
+  } catch(e) { if (e && e.name === 'AbortError') return; }
+  if (downloadsNS) {
+    try { await downloadsNS.save({filename:name, data:json}); markBackedUp(); closeSheet(); toast('Backup saved'); }
+    catch(e) { if (!e || e.code !== 'declined') toast('Couldn\'t save the file here. Use Copy as Text.'); }
+    return;
+  }
+  if (framed) { toast('Saving files isn\'t available here. Use Copy as Text.'); return; }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], {type:'application/json'})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    markBackedUp(); toast('Backup downloaded');
+  } catch(e) { toast('Couldn\'t save here. Use Copy as Text.'); }
+}
+async function copyBackup(){
+  try { await navigator.clipboard.writeText(backupJSON()); markBackedUp(); toast('Backup copied'); }
+  catch(e) { toast('Copy isn\'t allowed here'); }
+}
+function restoreFrom(text){
+  let d;
+  try { d = JSON.parse(text); } catch(e) { toast('That file isn\'t a backup'); return; }
+  if (!d || d.app !== 'truck-log' || !Array.isArray(d.fuel) || !Array.isArray(d.service)) { toast('That file isn\'t a backup'); return; }
+  ask('Restore this backup?', `It has ${d.fuel.length} fill-ups and ${d.service.length} service records${d.exportedAt ? ', saved ' + fmtD(d.exportedAt.slice(0,10)) : ''}. Everything on this phone will be replaced.`, 'Restore', true, () => {
+    store.replaceAll({app:'truck-log', schema:1, vehicle:d.vehicle || {}, fuel:d.fuel, service:d.service, meta:{...(state.meta || {}), restoredAt:new Date().toISOString()}});
+    if (!cloud) toast('Backup restored');
+  });
+}
+$('#importFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => restoreFrom(r.result); r.readAsText(f); e.target.value = '';
+});
+
+/* ---------- alert / toast ---------- */
+function ask(title, msg, okLabel, destructive, onOk){
+  const a = $('#alert');
+  a.innerHTML = `<h3>${esc(title)}</h3><p>${esc(msg)}</p><div class="acts"><button data-r="0">Cancel</button><button data-r="1" class="${destructive ? 'destroy' : 'primary'}">${esc(okLabel)}</button></div>`;
+  a.classList.add('on'); $('#scrim').classList.add('on');
+  a.onclick = e => { const b = e.target.closest('button'); if (!b) return; a.classList.remove('on');
+    if (!$('#sheet').classList.contains('on')) $('#scrim').classList.remove('on');
+    if (b.dataset.r === '1') onOk(); };
+}
+let tt;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
+
+/* ---------- global clicks ---------- */
+document.addEventListener('click', e => {
+  const o = e.target.closest('[data-open]');
+  if (o) { const [k, id] = o.dataset.open.split(':'); if (k === 'fuel') fuelForm(state.fuel.find(f => f.id === id)); else serviceForm(state.service.find(s => s.id === id)); return; }
+  const f = e.target.closest('[data-filter]');
+  if (f) { svcFilter = f.dataset.filter; renderService(calc()); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'add-fuel') { fuelForm(); }
+  else if (act === 'add-service') { serviceForm(); }
+  else if (act === 'add-any') { chooseAdd(); }
+  else if (act === 'focus-search') { const s = $('#svcSearch'); if (s) { s.scrollIntoView({block:'center', behavior:'smooth'}); s.focus(); } }
+  else if (act === 'edit-vehicle') { vehicleForm(); }
+  else if (act === 'export') { exportSheet(); }
+  else if (act === 'setup-load') { const src = setupSource().d; store.replaceAll({app:'truck-log', schema:1, vehicle:src.vehicle || {}, fuel:src.fuel, service:src.service, meta:{...(src.meta || {}), created:new Date().toISOString()}}); }
+  else if (act === 'setup-empty') { store.replaceAll({...emptyState(), meta:{created:new Date().toISOString()}}); }
+  else if (act === 'share-backup') { shareBackup(); }
+  else if (act === 'copy-backup') { copyBackup(); }
+  else if (act === 'import') { $('#importFile').click(); }
+  else if (act === 'del-fuel') { ask('Delete this fill-up?', 'This can\'t be undone.', 'Delete', true, () => { closeSheet(); store.del('fuel', b.dataset.id); toast('Deleted'); }); }
+  else if (act === 'del-svc') { ask('Delete this record?', 'This can\'t be undone.', 'Delete', true, () => { closeSheet(); store.del('service', b.dataset.id); toast('Deleted'); }); }
+  else if (act === 'erase') { ask('Erase all data?', mode === 'cloud' ? 'Every fill-up, service record and truck detail will be removed from your account on all devices. Export a backup first if you might want it.' : 'Every fill-up, service record and truck detail on this phone will be removed. Export a backup first if you might want it.', 'Erase', true, async () => { await store.replaceAll({...emptyState(), meta:{lastBackup:(state.meta || {}).lastBackup}}); toast('Erased'); }); }
+});
+
+/* ---------- boot ---------- */
+renderActions();
+render('overview');
+if (IN_CLAUDE) connectCloud();
+try {
+  const seen = localStorage.getItem(KEY + '.version');
+  if (seen && seen !== APP_VERSION) setTimeout(() => toast('Updated to version ' + APP_VERSION), 600);
+  localStorage.setItem(KEY + '.version', APP_VERSION);
+} catch(e){}
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.endsWith('claudeusercontent.com')) {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch(e){}
+}
+}
+</script>
+</body>
+</html>
