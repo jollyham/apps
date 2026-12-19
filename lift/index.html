@@ -40,12 +40,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .tt{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tt h1{font-size:44px}
 #status{font-size:13px;color:var(--mute)}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0 10px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:16px 0 10px}
 .tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;min-height:58px;line-height:1.15}
 .tabs b{font-family:"Barlow Condensed";font-size:20px}
 .tabs small{font-size:13px;color:var(--mute);font-weight:500}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs button[aria-pressed=true] small{color:inherit;opacity:.75}
+.tabs small.nx{color:var(--red);font-weight:600}
+.tabs button[aria-pressed=true] small.nx{color:inherit;opacity:1}
 .when{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .when input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;font-size:16px}
 #wk{font-size:15px;color:var(--mute);font-weight:500}
@@ -54,6 +56,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="tt"><h1>Chalk</h1><span id="status">Loading…</span></div>
   <div class="tabs" id="tabs" role="group" aria-label="Workout day"></div>
   <div class="welcome" id="welcome" hidden><p><b>Moving from the Claude version?</b> Restore your backup file (it ends in .json) from Files or OneDrive.</p><button type="button" id="wrest">Restore from backup</button></div>
+  <div class="bkdue" id="bkdue" hidden><p><b>Back up to OneDrive</b><small id="bkdueT"></small></p><button type="button" id="bkdueB">Back up</button></div>
   <div class="when"><input type="date" id="date" aria-label="Workout date"><span id="wk"></span></div>
 </header>
 
@@ -175,12 +178,17 @@ label.lb{display:block;font-weight:600;margin:16px 0 6px}
 .welcome{background:var(--card);border:2px solid var(--red);border-radius:14px;padding:14px;margin:6px 0 4px}
 .welcome p{margin:0 0 10px}
 .welcome button{background:var(--red);color:#fff;border-color:var(--red);width:100%}
+.bkdue{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:6px 0 4px}
+.bkdue p{margin:0;flex:1;font-size:15px;line-height:1.35}
+.bkdue p small{display:block;color:var(--mute);font-size:13px}
+.bkdue button{background:var(--ink);color:var(--bg);border-color:var(--ink);flex:none}
+[hidden]{display:none!important}
 </style>
 <section class="wrap bk" id="backup">
   <h2>Backup</h2>
   <p class="hint" id="bkinfo"></p>
   <div class="bkb"><button id="bksave" class="go2" type="button">Save backup file</button><button id="bkcopy" type="button">Copy as text</button><button id="bkrest" type="button">Restore from file</button></div>
-  <p class="hint">In the share sheet, choose Save to Files, then OneDrive. Restoring adds what's in the file and never deletes anything already here.</p>
+  <p class="hint">In the share sheet, choose Save to Files and pick your OneDrive folder. After the first time, it usually opens right there. Restoring adds what's in the file and never deletes anything already here.</p>
   <p class="hint" id="bkmsg" role="status" aria-live="polite"></p>
   <input type="file" id="bkfile" accept="application/json,.json" class="sr" tabindex="-1" aria-hidden="true">
 </section>
@@ -194,10 +202,9 @@ label.lb{display:block;font-weight:600;margin:16px 0 6px}
 <script>
 {
 const PLAN={
- legs:{name:'Legs',dow:'Sat',ex:[['Box jump (step down)','r','3 × 3'],['Back squat','wr','4 × 5–8'],['Romanian deadlift','wr','3 × 6–8'],['RFE split squat (DBs)','wr','3 × 6–8','per leg'],['Leg extension','wr','2 × 8–12'],['Leg curl','wr','2 × 8–12'],['Standing calf raise','wr','3 × 8–12']]},
- torso:{name:'Torso',dow:'Tue',ex:[['Med-ball rotational throw','wr','3 × 3','per side'],['Bench press','wr','4 × 5–8'],['Weighted chin-up','wr','4 × 5–8','','+lb'],['Seated DB overhead press','wr','3 × 6–10'],['Landmine row','wr','3 × 6–10'],['Reverse fly','wr','2 × 12–15']]},
- arms:{name:'Arms + neck',dow:'Thu',ex:[['Weighted dips','wr','3 × 6–8','','+lb'],['EZ-bar curl','wr','3 × 6–8'],['Cable pressdown','wr','2 × 10–15'],['Incline DB curl','wr','2 × 10–15'],['Lateral raise','wr','3 × 10–15'],['Neck isometrics','t','2 × 15–20 s','each way'],["Farmer's carry",'c','3 × 30–40 m']]},
- other:{name:'Other',dow:'Any',ex:[]}
+ legs:{name:'Legs',ex:[['Box jump (step down)','r','3 × 3'],['Back squat','wr','4 × 5–8'],['Romanian deadlift','wr','3 × 6–8'],['RFE split squat (DBs)','wr','3 × 6–8','per leg'],['Leg extension','wr','2 × 8–12'],['Leg curl','wr','2 × 8–12'],['Standing calf raise','wr','3 × 8–12']]},
+ torso:{name:'Torso',ex:[['Med-ball rotational throw','wr','3 × 3','per side'],['Bench press','wr','4 × 5–8'],['Weighted chin-up','wr','4 × 5–8','','+lb'],['Seated DB overhead press','wr','3 × 6–10'],['Landmine row','wr','3 × 6–10'],['Reverse fly','wr','2 × 12–15']]},
+ arms:{name:'Arms + neck',ex:[['Weighted dips','wr','3 × 6–8','','+lb'],['EZ-bar curl','wr','3 × 6–8'],['Cable pressdown','wr','2 × 10–15'],['Incline DB curl','wr','2 × 10–15'],['Lateral raise','wr','3 × 10–15'],['Neck isometrics','t','2 × 15–20 s','each way'],["Farmer's carry",'c','3 × 30–40 m']]}
 };
 const ORDER=['legs','torso','arms'];
 const DEF={'Back squat':{eq:'bb',bar:'oly'},'Romanian deadlift':{eq:'bb',bar:'oly'},'Bench press':{eq:'bb',bar:'oly'},'EZ-bar curl':{eq:'bb',bar:'ez'},
@@ -257,7 +264,7 @@ function fieldsFor(e){
 function setGear(e,patch){Object.assign(e,patch);if('eq'in patch&&e.k==='wr')e.u=patch.eq==='bw'?'+lb':'';
   const g={};GK.forEach(k=>g[k]=e[k]);store.gear[e.n]=g;saveGear();recalc(e)}
 
-function fresh(day,date){return{id:date+'_'+day,day,date,notes:'',ex:PLAN[day].ex.map(([n,k,t,ps,u])=>withGear({n,k,t,ps:ps||'',u:u||'',sets:Array.from({length:parseInt(t)||3},()=>({}))}))}}
+function fresh(day,date){return{id:date+'_'+day,day,date,notes:'',ex:(PLAN[day]?PLAN[day].ex:[]).map(([n,k,t,ps,u])=>withGear({n,k,t,ps:ps||'',u:u||'',sets:Array.from({length:parseInt(t)||3},()=>({}))}))}}
 function load(day,date){cur=sessions[date+'_'+day]?clone(sessions[date+'_'+day]):fresh(day,date);cur.ex.forEach(withGear);cur.touched=false;renderAll()}
 const sorted=()=>Object.values(sessions).sort((a,b)=>b.date.localeCompare(a.date)||ORDER.indexOf(a.day)-ORDER.indexOf(b.day));
 const lastFor=(day,date)=>sorted().find(s=>s.day===day&&s.date<date);
@@ -275,7 +282,7 @@ function body(ex,detail){
 }
 function stats(s){let sets=0,vol=0;for(const e of s.ex)for(const st of e.sets){if(!has(st))continue;sets++;if(e.k==='wr'&&e.u!=='+lb'){const w=parseFloat(st.w),r=parseFloat(st.r);if(w>0&&r>0)vol+=w*r*(pair(e)?2:1)*(e.ps?2:1)}}return{sets,vol:Math.round(vol)}}
 function text(){
-  const w=week(cur.date);const L=[(PLAN[cur.day].name).toUpperCase()+' · '+fmtD(cur.date)+(w!=null?' · Wk '+w+' '+phase(w):'')];
+  const w=week(cur.date);const N=((PLAN[cur.day]&&PLAN[cur.day].name)||cur.day).toUpperCase();const L=[N+' · '+fmtD(cur.date)+(w!=null?' · Wk '+w+' '+phase(w):'')];
   for(const e of cur.ex){const b=body(e,mode==='d');if(b)L.push(e.n+(mode==='d'&&e.t?' ('+e.t+')':'')+': '+b)}
   const st=stats(cur);if(!st.sets)L.push('(nothing logged yet)');
   else L.push('',st.sets+' sets'+(st.vol?' · ~'+st.vol.toLocaleString('en-US')+' lb volume':''));
@@ -283,7 +290,7 @@ function text(){
   return L.join('\n');
 }
 
-function renderTabs(){$('#tabs').innerHTML=Object.entries(PLAN).map(([k,p])=>`<button data-day="${k}" aria-pressed="${k===cur.day}"><b>${esc(p.name)}</b><small>${p.dow}</small></button>`).join('');
+function renderTabs(){const nx=nextDay();$('#tabs').innerHTML=Object.entries(PLAN).map(([k,p])=>{const l=sorted().find(s=>s.day===k);const sm=k===nx?'<small class="nx">Up next</small>':`<small>${l?'Last '+esc(fmtD(l.date,{month:'short',day:'numeric'})):'Not yet'}</small>`;return`<button data-day="${k}" aria-pressed="${k===cur.day}"><b>${esc(p.name)}</b>${sm}</button>`}).join('');
   $('#date').value=cur.date;const w=week(cur.date);$('#wk').textContent=w!=null?'Week '+w+' · '+phase(w):''}
 function renderList(){
   const last=lastFor(cur.day,cur.date);
@@ -329,7 +336,9 @@ async function flush(){
   }catch(e){status('Saved on this device · sync failed')}
   renderHist();busy=false;if(again){again=false;flush()}
 }
-function pickDay(date){const dow=parseD(date).getDay();const m={6:'legs',2:'torso',4:'arms'}[dow];if(m)return m;const l=sorted().find(s=>ORDER.includes(s.day));return l?ORDER[(ORDER.indexOf(l.day)+1)%3]:'legs'}
+function nextAfter(list){const l=list.find(s=>ORDER.includes(s.day));return l?ORDER[(ORDER.indexOf(l.day)+1)%ORDER.length]:ORDER[0]}
+function nextDay(){return nextAfter(sorted())}
+function pickDay(date){const t=sorted().find(s=>s.date===date&&ORDER.includes(s.day));if(t)return t.day;return nextAfter(sorted().filter(s=>s.date<date))}
 function go(day,date){if(cur&&cur.touched)flush();load(day,date)}
 
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b)go(b.dataset.day,cur.date)});
@@ -378,7 +387,9 @@ function backupJSON(){return JSON.stringify({app:'lift-log',schema:1,exportedAt:
 function bkMsg(t){$('#bkmsg').textContent=t;clearTimeout(bkMsg.t);bkMsg.t=setTimeout(()=>{$('#bkmsg').textContent=''},5000)}
 function bkLine(){let t=null;try{t=localStorage.getItem(BK)}catch(e){}const n=Object.keys(sessions).length;const days=t?Math.floor((Date.now()-Date.parse(t))/864e5):null;
   $('#bkinfo').textContent=n+' session'+(n===1?'':'s')+' saved on this phone · '+(t?'last backup '+(days<1?'today':days===1?'yesterday':days+' days ago'):'no backup yet');
-  $('#bkinfo').classList.toggle('due',n>0&&(days==null||days>=14));$('#welcome').hidden=n>0}
+  $('#bkinfo').classList.toggle('due',n>0&&(days==null||days>=14));$('#welcome').hidden=n>0;
+  const since=t?Date.parse(t):0,td=today();const pend=Object.values(sessions).filter(s=>s.date<td&&(s.updatedAt||0)>since);
+  $('#bkdue').hidden=!pend.length;if(pend.length)$('#bkdueT').textContent=pend.length+' workout'+(pend.length===1?'':'s')+' not in a backup yet'}
 function marked(){try{localStorage.setItem(BK,new Date().toISOString())}catch(e){}bkLine()}
 async function saveBackup(){if(cur.touched)await flush();const name='Chalk-backup-'+today()+'.json',json=backupJSON();
   try{const f=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});marked();bkMsg('Backup saved');return}}catch(e){if(e&&e.name==='AbortError')return}
@@ -386,17 +397,17 @@ async function saveBackup(){if(cur.touched)await flush();const name='Chalk-backu
 async function copyBackup(){try{await navigator.clipboard.writeText(backupJSON());marked();bkMsg('Backup copied')}catch(e){bkMsg('Copy isn’t allowed here')}}
 function restoreFrom(text){let d;try{d=JSON.parse(text)}catch(e){bkMsg('That file isn’t a Chalk backup');return}
   if(!d||d.app!=='lift-log'||!d.sessions||typeof d.sessions!=='object'){bkMsg('That file isn’t a Chalk backup');return}
-  let added=0,updated=0;
+  let added=0,updated=0;const had=Object.keys(sessions).length;
   for(const s of Object.values(d.sessions)){if(!s||!s.id||!s.day||!Array.isArray(s.ex))continue;const h=sessions[s.id];
     if(!h){sessions[s.id]=clone(s);added++}else if((s.updatedAt||0)>(h.updatedAt||0)){sessions[s.id]=clone(s);updated++}
     if(col){const c=sessions[s.id];col.doc(c.id).set(c).catch(()=>{})}}
   const g=d.gear;if(g&&Array.isArray(g.bars)&&((g.updatedAt||0)>(store.updatedAt||0)||!store.updatedAt)){store={bars:clone(g.bars),gear:clone(g.gear||{}),updatedAt:g.updatedAt||Date.now()};try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}}
   saveLocal();if(!cur.touched){const day=cur.day,date=cur.date;load(day,date)}else renderAll();
-  bkLine();bkMsg('Restored: '+added+' new session'+(added===1?'':'s')+(updated?', '+updated+' updated':'')+'. Nothing was deleted.')}
-$('#bksave').onclick=saveBackup;$('#bkcopy').onclick=copyBackup;
+  if(had===0)marked();bkLine();bkMsg('Restored: '+added+' new session'+(added===1?'':'s')+(updated?', '+updated+' updated':'')+'. Nothing was deleted.')}
+$('#bksave').onclick=saveBackup;$('#bkdueB').onclick=saveBackup;$('#bkcopy').onclick=copyBackup;
 $('#bkrest').onclick=$('#wrest').onclick=()=>$('#bkfile').click();
 $('#bkfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>restoreFrom(r.result);r.readAsText(f);e.target.value=''});
-const _rh=renderHist;renderHist=function(){_rh();bkLine()};
+const _rh=renderHist;renderHist=function(){_rh();bkLine();renderTabs()};
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker'in navigator&&location.protocol==='https:'&&!/claude\.ai$|claudeusercontent\.com$/.test(location.hostname)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 
