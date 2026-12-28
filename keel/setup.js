@@ -12,7 +12,7 @@ const foot = (label, act = 'snext', ghost) => `<div class="end"><button class="b
 export function setupScreen(p) {
   if (p.name === 'start') return `<div class="pad">${top('Set up your year', 'Each step can be skipped and come back to.')}
     <p>Your year stays on this phone. If you have your plan file, import it first.</p>
-    <div class="end"><label class="btn">Import my plan file<input type="file" accept=".json,application/json" data-file></label><button class="btn o" data-a="snext">Start without a file</button></div></div>`;
+    <div class="end"><label class="btn">Import my plan file<input type="file" accept=".json,application/json" data-file></label><button class="btn o" data-a="open|syncsetup">Sync from GitHub</button><button class="txt" data-a="snext">Start without a file</button></div></div>`;
   if (p.name === 'plan') { const has = S.plan.verses.length, ed = p.d.edit || !has;
     return `<div class="pad">${top('Your year', 'Confirm the passage and the five elements.')}
     ${ed ? passageFields() : `<div class="pan" style="padding:18px">${verse(19)}<div class="row" style="margin-top:8px"><b style="font-size:15px">${esc(S.plan.ref)}</b><button class="lnk" data-a="edit">Edit</button></div></div>`}

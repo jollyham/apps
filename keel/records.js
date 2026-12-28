@@ -63,6 +63,17 @@ export function stamp(recs, flat, now = Date.now()) {
   return changed;
 }
 
+// Folds another copy into this one, newest record wins. Returns how many records changed here.
+export function merge(recs, other) {
+  let n = 0;
+  for (const [k, r] of Object.entries(other)) {
+    const mine = recs[k];
+    // Two edits in the same millisecond: both devices pick the same one.
+    if (!mine || r.u > mine.u || (r.u === mine.u && JSON.stringify(r) > JSON.stringify(mine))) { recs[k] = r; n++ }
+  }
+  return n;
+}
+
 export const backup = recs => JSON.stringify({ app: APP, schema: SCHEMA, exported: new Date().toISOString(), records: recs }, null, 1) + '\n';
 
 export function readBackup(text) {

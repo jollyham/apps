@@ -1,9 +1,9 @@
-import { S, U, init, save, saveMeta, reload, recs, failed, latestAnswers } from './state.js';
+import { S, U, init, save, saveMeta, reload, recs, failed, latestAnswers, Sync, syncOn, onSync, schedule, run, connect, disconnect } from './state.js';
 import { backup, readBackup, plan as planImport, apply, uid } from './records.js';
 import { F, tenScore } from './content.js';
 import { today, plus, f, YEAR_END } from './dates.js';
 import { $, I, ar, G, W, Hb, live, qNow, cur, jan, setScore, low, grow } from './ui.js';
-import { T, X, doChg, okChg } from './screens.js';
+import { T, X, doChg, okChg, syncLine } from './screens.js';
 import { startSetup, setupScreen, setupActions } from './setup.js';
 
 const app = $('#app'), P0 = () => U.stack.at(-1);
@@ -36,6 +36,7 @@ function parsePassage(t) {
 }
 const setP = (path, val) => {
   const k = path.split('.');
+  if ((k[0] === 'goal' && !G(k[2])) || (k[0] === 'growth' && !W(k[2]))) return; // removed on another device
   if (k[0] === 'S') S.pref.show = ['all', ...S.plan.verses.map(v => String(v[0]))][val];
   else if (k[0] === 'goal') { const g = G(k[2]); if (k[1] === 'st' && g.st !== val) { const l = g.h[0], st = ['On track', 'At risk', 'Off track'][val] + '.'; if (l?.k && l.d === S.today) l.t = st; else g.h.unshift({ d: S.today, k: 1, t: st }) } g[k[1]] = val }
   else if (path === 'plan.passage') S.plan.verses = parsePassage(val);
@@ -90,6 +91,13 @@ const A = {
     if (d.kind === 1) S.growth.push({ id: 'w' + uid(), t, a: d.pa || '', ask: '', want: (d.want || '').trim(), notes: [], q: [] });
     if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: ['check', 'note', 'passage', 'number'][d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days' }); S.log[id] = {} }
     save(); toast('Added'); if (p.walk) return A.skip(); U.stack.pop(); if (d.kind < 2 && U.tab === 'today' && !U.stack.length) U.tab = 'goals'; draw(1) },
+  syncnow: () => run(),
+  syncoff: () => { const p = P0(); if (!p.d.sure) { p.d.sure = 1; return draw() } p.d.sure = 0; disconnect(); draw(); toast('Sync is off') },
+  syncon: async () => { const p = P0(), d = p.d, cfg = { owner: (d.owner || '').trim(), repo: (d.repo || '').trim(), token: (d.token || '').trim() };
+    if (!cfg.owner || !cfg.repo || !cfg.token) { d.msg = 'Fill in all three.'; return draw() }
+    d.busy = 1; d.msg = ''; draw();
+    try { await connect(cfg); d.token = ''; if (P0() === p) { U.stack.pop(); afterSync(); draw(1); toast(Sync.state === 'ok' ? 'Sync is on' : Sync.msg) } }
+    catch (e) { d.busy = 0; d.msg = e instanceof TypeError ? 'Couldn’t reach GitHub. Check your connection.' : e.message; draw() } },
   setup: () => { U.stack = [startSetup(S.pref.setup ? 'plan' : S.pref.setupStep)]; draw(1) },
   export: exportFile,
   doimport: () => { apply(recs, P0().d.x.ops); reload(); U.stack.pop(); const p = P0(); if (p?.v === 'setup' && p.name === 'start') p.name = 'plan'; if (S.pref.setup && p?.v === 'setup') U.stack = []; draw(1); toast('Imported') }
@@ -119,9 +127,20 @@ function atMidnight() { const n = new Date(); setTimeout(() => { newDay(); atMid
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') newDay() });
 addEventListener('pageshow', () => { if (S) newDay() });
 
+// A device that was mid-setup and has now received a finished year goes straight to it.
+function afterSync() { if (S.pref.setup && U.stack.some(e => e.v === 'setup')) U.stack = U.stack.filter(e => e.v !== 'setup' && e.v !== 'syncsetup') }
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+onSync(got => {
+  const line = $('#syline'); if (line) { line.textContent = syncLine(); line.classList.toggle('err', Sync.state === 'error') }
+  if (!got) return;
+  afterSync(); if (!typing()) draw(); // never rebuild the screen under someone's thumbs
+});
+addEventListener('online', () => schedule(200));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(200) });
+
 failed(() => toast('Couldn’t save on this phone'));
 init().then(() => {
   if (!S.pref.setup) U.stack = [startSetup(S.pref.setupStep)];
-  draw(1); atMidnight(); navigator.storage?.persist?.();
+  draw(1); atMidnight(); navigator.storage?.persist?.(); schedule(50);
 }).catch(() => { app.innerHTML = '<div class="pad"><h1>Keel</h1><p>This phone wouldn’t open the app’s storage. Close the app and open it again.</p></div>' });
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

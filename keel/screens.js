@@ -1,5 +1,5 @@
 // The three tabs and every other screen. Markup and wording follow the approved prototype.
-import { S, U } from './state.js';
+import { S, U, Sync, syncOn } from './state.js';
 import { F, F8, tenScore } from './content.js';
 import { YEAR_END, days, f, wd, mon, plus, qEnd, iso } from './dates.js';
 import * as u from './ui.js';
@@ -11,6 +11,18 @@ export const passageText = () => S.plan.verses.map(v => v[0] + ' ' + v[1]).join(
 export const passageFields = () => `<label><h2>Reference</h2>${text('plan.ref', S.plan.ref, 'Book, chapter and verses')}</label><label><h2>Passage (KJV)</h2>${area('plan.passage', passageText(), 'One verse to a line, starting with its number', 8)}<span class="s">Put *stars* around words in italics.</span></label>`;
 const BLOCKS = [['purpose', 'Purpose', 7], ['intention', 'Intention', 2], ['abandon', 'Abandon', 2], ['goal', 'Goal', 3]];
 export const elementFields = () => BLOCKS.map(([k, h, n]) => `<label><h2>${h}</h2>${area('plan.' + k, S.plan[k], '', n)}</label>`).join('');
+
+export const syncLine = () => {
+  if (!syncOn()) return 'Off on this phone.';
+  if (Sync.state === 'syncing') return 'Syncing…';
+  if (Sync.state === 'error' || Sync.state === 'offline') return Sync.msg;
+  const m = Sync.cfg.lastSync ? Math.round((Date.now() - Sync.cfg.lastSync) / 6e4) : null;
+  return m == null ? 'On' : 'Synced ' + (m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : f(iso(new Date(Sync.cfg.lastSync))));
+};
+const syncPanel = d => syncOn() ? `<div class="pan stk"><h2>Sync</h2><p id="syline" style="font-size:16px" class="${Sync.state === 'error' ? 'err' : ''}" aria-live="polite">${esc(syncLine())}</p><span class="s">${esc(Sync.cfg.owner)}/${esc(Sync.cfg.repo)}</span></div>
+  <button class="btn o" data-a="syncnow">Sync now</button><button class="txt" data-a="syncoff">${d.sure ? 'Tap again to turn sync off' : 'Turn off sync on this phone'}</button>`
+  : `<button class="btn" data-a="open|syncsetup">Sync with GitHub</button>`;
+const owner = () => location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
 
 export const T = {
 today() {
@@ -98,12 +110,19 @@ add(p){const d=p.d,w=p.walk,a=ar(d.a);return`<div class="pad">${w?`<div class="r
   ${d.kind===2?`<div class="stk"><h2>What do you save?</h2>${chips('d.k',['Just a check','A note','A passage','A number'],d.k)}</div>${d.k===3?`<label><h2>Counted in</h2>${text('d.u',d.u,'miles, pages, minutes')}</label>`:''}<div class="row"><h2>Weekly aim</h2><div class="step"><button data-a="inc|d.aim|-1" aria-label="Lower aim">\u2212</button><b style="width:58px;font-size:${d.aim?21:16}px">${d.aim||'None'}</b><button data-a="inc|d.aim|1" aria-label="Raise aim">+</button></div></div>`:''}
   ${d.kind!=null&&!w?`<label><h2>Which area?</h2>${d.kind===1?pick('d.pa',d.pa,true):pick('d.a',d.a)}</label>`:''}
   <div class="end"><button class="btn" data-a="add" ${d.kind!=null&&d.t?.trim()?'':'disabled'}>${w&&p.i<w.length-1?'Save and go to '+esc(ar(w[p.i+1]).n):'Save'}</button>${w?'<button class="txt" data-a="skip">Nothing right now</button>':''}</div></div>`},
-settings() { const last = U.meta.lastBackup; return `<div class="pad">${top('Settings')}
+settings(p) { const last = U.meta.lastBackup; return `<div class="pad">${top('Settings')}
+  ${syncPanel(p.d)}
   <button class="btn o" data-a="open|areas">Rename the areas</button>
   <button class="btn o" data-a="setup">Go through setup again</button>
-  <div class="pan stk"><h2>Backup</h2><p style="font-size:16px">Your year is kept only on this phone for now. Save a backup to Files or OneDrive now and then.</p><span class="s">${last ? 'Last backup ' + f(last) : 'No backup saved yet.'}</span></div>
-  <button class="btn" data-a="export">Save a backup</button>
+  <div class="pan stk"><h2>Backup</h2><p style="font-size:16px">${syncOn() ? 'A backup file is a second copy you keep yourself, in Files or OneDrive.' : 'Your year is kept only on this phone for now. Save a backup to Files or OneDrive now and then.'}</p><span class="s">${last ? 'Last backup ' + f(last) : 'No backup saved yet.'}</span></div>
+  <button class="btn o" data-a="export">Save a backup</button>
   <label class="btn o">Import a file<input type="file" accept=".json,application/json" data-file></label></div>` },
+syncsetup(p) { const d = p.d; d.owner ??= owner(); d.repo ??= 'keel-data'; d.token ??= ''; return `<div class="pad">${top('Sync with GitHub', 'Your year goes to your own private repo.', 'back')}
+  <label><h2>GitHub username</h2><input type="text" data-m="d.owner" value="${esc(d.owner)}" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+  <label><h2>Private data repo</h2><input type="text" data-m="d.repo" value="${esc(d.repo)}" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+  <label><h2>Token</h2><input type="password" data-m="d.token" value="${esc(d.token)}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><span class="s">It stays on this phone.</span></label>
+  ${d.msg ? `<p class="err" role="alert">${esc(d.msg)}</p>` : ''}
+  <div class="end"><button class="btn" data-a="syncon" ${d.busy ? 'disabled' : ''}>${d.busy ? 'Checking…' : 'Turn on sync'}</button></div></div>` },
 imp(p) { const x = p.d.x, part = (h, o) => Object.keys(o).length ? `<div class="pan"><b style="font-weight:650">${h}</b>${Object.entries(o).map(([k, n]) => `<div class="row" style="min-height:32px"><span>${k}</span><b>${n}</b></div>`).join('')}</div>` : '';
   return `<div class="pad">${top('Import this file?', esc(p.d.name))}${x.ops.length ? part('Will add', x.add) + part('Will replace what’s here', x.replace) + part('Will delete', x.remove) + '<p class="s">Anything the file doesn’t mention stays as it is.</p>' : '<p>Everything in this file is already here.</p>'}
   <div class="end"><button class="btn" data-a="doimport" ${x.ops.length ? '' : 'disabled'}>Import</button><button class="txt" data-a="back">Cancel</button></div></div>` },
