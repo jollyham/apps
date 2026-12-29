@@ -3,7 +3,7 @@
 export const APP = 'keel', SCHEMA = 1;
 export const AREAS = [['faith','Faith','H'],['fitness','Fitness','H'],['fulfillment','Fulfillment','H'],['freedom','Freedom','W'],['financial','Financial','W'],['family','Family','R'],['friends','Friends','R'],['fun','Fun','R']];
 const PLAN = ['ref', 'purpose', 'intention', 'abandon', 'goal'];
-const KNOWN = ['plan', 'area', 'score', 'assess', 'goal', 'hist', 'growth', 'note', 'look', 'habit', 'entry', 'year', 'pref'];
+const KNOWN = ['plan', 'area', 'score', 'assess', 'goal', 'hist', 'growth', 'note', 'look', 'habit', 'entry', 'year', 'pref', 'week', 'quarter', 'draft'];
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const pickv = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== null).map(k => [k, o[k]]));
 const stampIds = x => { x.id ||= uid(); x.c ??= Date.now(); return x };
@@ -24,12 +24,14 @@ export function toFlat(S) {
   for (const [h, l] of Object.entries(S.log)) for (const [d, e] of Object.entries(l)) put(`entry/${h}/${d}`, e);
   for (const y of S.yr) { stampIds(y); put('year/' + y.id, pickv(y, ['n','t','c'])) }
   for (const k of Object.keys(S.pref)) if (S.pref[k] !== undefined) put('pref/' + k, S.pref[k]);
+  for (const [type, m] of [['week', S.weeks], ['quarter', S.quarters], ['draft', S.draft]])
+    for (const [k, v] of Object.entries(m || {})) put(type + '/' + k, v);
   return o;
 }
 
 export function fromRecords(recs) {
   const S = { plan: { ref: '', verses: [], purpose: '', intention: '', abandon: '', goal: '' }, areas: AREAS.map(([id, n, g]) => ({ id, n, g })),
-    sc: {}, assess: {}, goals: [], growth: [], habits: [], log: {}, yr: [], pref: {} };
+    sc: {}, assess: {}, weeks: {}, quarters: {}, draft: {}, goals: [], growth: [], habits: [], log: {}, yr: [], pref: {} };
   const hist = {}, notes = {}, looks = {};
   for (const [key, r] of Object.entries(recs)) {
     if (r.del) continue;
@@ -47,6 +49,9 @@ export function fromRecords(recs) {
     else if (type === 'look') (looks[p[0]] ||= []).push({ ...v, id: p[1] });
     else if (type === 'year') S.yr.push({ ...v, id: p[0] });
     else if (type === 'pref') S.pref[p[0]] = v;
+    else if (type === 'week') S.weeks[p[0]] = v;
+    else if (type === 'quarter') S.quarters[p[0]] = v;
+    else if (type === 'draft') S.draft[p[0]] = v;
   }
   const old = (a, b) => a.c - b.c || (a.id < b.id ? -1 : 1), recent = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : b.c - a.c);
   S.goals.sort(old); S.growth.sort(old); S.habits.sort(old); S.yr.sort((a, b) => b.c - a.c);
@@ -85,7 +90,7 @@ export function readBackup(text) {
   return j.records;
 }
 
-const LABEL = { plan: 'parts of your year', area: 'area names', score: 'wheel scores', assess: 'sets of ten answers', goal: 'goals', hist: 'history lines', growth: 'pursuits', note: 'pursuit notes', look: 'look-backs', habit: 'habits', entry: 'habit entries', year: 'yearly answers', pref: 'settings' };
+const LABEL = { plan: 'parts of your year', area: 'area names', score: 'wheel scores', assess: 'sets of ten answers', goal: 'goals', hist: 'history lines', growth: 'pursuits', note: 'pursuit notes', look: 'look-backs', habit: 'habits', entry: 'habit entries', year: 'yearly answers', pref: 'settings', week: 'weekly check-ins', quarter: 'quarterly check-ins', draft: 'check-ins in progress' };
 // What importing a file would do. Records the file doesn't mention are left alone.
 export function plan(recs, file) {
   const out = { add: {}, replace: {}, remove: {} }, ops = [];

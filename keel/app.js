@@ -1,9 +1,10 @@
 import { S, U, init, save, saveMeta, reload, recs, failed, latestAnswers, Sync, syncOn, onSync, schedule, run, connect, disconnect } from './state.js';
 import { backup, readBackup, plan as planImport, apply, uid } from './records.js';
 import { F, tenScore } from './content.js';
-import { today, plus, f, YEAR_END } from './dates.js';
+import { today, plus, f, YEAR_END, weekFor, quarterFor } from './dates.js';
 import { $, I, ar, G, W, Hb, live, qNow, cur, jan, setScore, low, grow } from './ui.js';
 import { T, X, doChg, okChg, syncLine } from './screens.js';
+import { freshCheckin, finishWeekly, finishQuarterly, finPage, wSteps, qSteps } from './checkin.js';
 import { startSetup, setupScreen, setupActions } from './setup.js';
 
 const app = $('#app'), P0 = () => U.stack.at(-1);
@@ -14,15 +15,36 @@ const source = () => inSetup() ? 'setup' : 'manual';
 
 function draw(fresh) {
   const p = P0(), fk = !fresh && document.activeElement && (document.activeElement.dataset.a || document.activeElement.dataset.m);
-  const html = p ? (p.v === 'setup' ? setupScreen(p) : X[p.v](p))
+  const html = p ? (p.v === 'setup' ? setupScreen(p) : p.fin ? finPage(p) : X[p.v](p))
     : T[U.tab]() + `<nav aria-label="Main">${['today', 'goals', 'wheel'].map(t => `<button data-a="tab|${t}" ${U.tab === t ? 'aria-current="page"' : ''}>${I[t]}${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>`;
   app.innerHTML = html; grow();
   if (fresh) scrollTo(0, 0); else if (fk) [...app.querySelectorAll('[data-a],[data-m]')].find(e => (e.dataset.a || e.dataset.m) === fk)?.focus({ preventScroll: true });
 }
 
+/* check-ins: answers are saved as they're made, so they can be left and picked up later */
+const isCheckin = v => v === 'weekly' || v === 'quarterly';
+const finished = p => (p.v === 'weekly' ? S.weeks : S.quarters)[p.key];
+const draftKey = p => `${p.v}-${p.key}`;
+function loadDraft(p) {
+  const was = S.draft[draftKey(p)], fresh = freshCheckin(p.v);
+  p.d = was ? { ...fresh, ...JSON.parse(JSON.stringify(was.d)) } : fresh;
+  p.step = p.v === 'quarterly' ? was?.step || 0 : 0; // the weekly starts at its first page, answers filled in
+}
+function keep() {
+  const p = P0(); if (!p || !isCheckin(p.v) || p.fin) return;
+  if (Array.isArray(finished(p))) return; // finished on another device
+  p.touched = 1; S.draft[draftKey(p)] = { d: p.d, step: p.step }; save(4000);
+}
+const move = n => { const p = P0(), steps = p.v === 'weekly' ? wSteps(p) : qSteps(p); p.step = Math.max(0, Math.min(steps.length - 1, p.step + n)); keep(); draw(1) };
+
 const go = (v, ...a) => {
   const e = { v, id: a[0], d: {} };
   if (v === 'add') e.d = { kind: a[2] === 'low' ? null : ({ goal: 0, growth: 1, habit: 2 })[a[0]], a: a[1] || (a[0] === 'habit' ? 'faith' : U.tab === 'wheel' ? U.sel : S.areas[0].id), term: 0, k: 0, aim: 0, pa: a[1] || '' };
+  if (isCheckin(v)) {
+    e.key = v === 'weekly' ? weekFor(S.today, S.weeks) : quarterFor(S.today, S.quarters);
+    const done = finished(e);
+    if (Array.isArray(done)) { e.fin = 1; e.r = done } else loadDraft(e);
+  }
   if (v === 'ten') e.d = { a: [...(S.qa?.[a[0]]?.a || Array(10).fill(0))] };
   if (v === 'add' && a[2] === 'low') e.d.t = e.d.from = low(a[1]);
   if (v === 'entry') { const day = a[1] || S.today; e.d = { day, ...((S.log[a[0]] || {})[day] || {}) } }
@@ -44,6 +66,7 @@ const setP = (path, val) => {
   else if (k[0] === 'growth') W(k[2])[k[1]] = val;
   else if (k[0] === 'area') { if (String(val).trim()) ar(k[1]).n = String(val).trim() }
   else { let o = P0().d; for (const x of k.slice(1, -1)) o = o[x] ||= {}; o[k.at(-1)] = val }
+  if (P0() && isCheckin(P0().v) && path.startsWith('d.')) return keep();
   save();
 };
 
@@ -62,6 +85,14 @@ async function importFile(file) {
 }
 
 const A = {
+  home: () => { U.stack = []; U.tab = 'today'; draw(1) },
+  wnext: () => move(1),
+  wb: (id, n) => { const p = P0(), now = p.d.sc[id] ?? cur()[id], v = Math.max(1, Math.min(10, now == null ? 5 : now + +n)); p.d.sc[id] = v; keep(); draw() },
+  wsave: () => { const p = P0(); finishWeekly(p); save(); draw(1) },
+  qnext: () => { const p = P0(), steps = qSteps(p); if (p.step >= steps.length - 2) { finishQuarterly(p); save(); return draw(1) } move(1) },
+  qback: () => move(-1),
+  qadd: () => { const d = P0().d; if (!d.nt?.trim()) return; d.new.push({ t: d.nt.trim(), a: d.na }); d.nt = ''; keep(); draw() },
+  qdel: i => { P0().d.new.splice(+i, 1); keep(); draw() },
   tab: t => { U.tab = t; U.stack = []; draw(1) }, open: (...a) => go(...a), back: () => { U.stack.pop(); draw(1) },
   set: (m, i) => { setP(m, +i); draw() }, inc: (m, n) => { const o = P0().d, k = m.slice(2); o[k] = Math.max(0, Math.min(99, (o[k] || 0) + +n)); draw() },
   area: id => { U.sel = id; draw() },
@@ -108,15 +139,24 @@ app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if 
 app.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-a]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })) } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && U.stack.length) A.back() });
 app.addEventListener('input', e => {
-  const t = e.target; if (!t.dataset.m) return; setP(t.dataset.m, t.value);
+  const t = e.target;
+  if (t.dataset.r) { // a rating slider on the quarterly
+    P0().d.sc[t.dataset.r] = +t.value; const o = app.querySelector(`[data-o="${t.dataset.r}"]`); if (o) o.textContent = t.value; t.classList.remove('un'); return keep();
+  }
+  if (!t.dataset.m) return; setP(t.dataset.m, t.value);
   // switch the button on or off without rebuilding the field being typed in
   const p = P0(); if (!p) return; const d = p.d, b = app.querySelector('.end .btn');
   if (p.v === 'add' && b) b.disabled = !(d.kind != null && d.t?.trim());
   if (p.v === 'growth') { const n = app.querySelector('[data-a^=gnote]'); if (n) n.disabled = !d.note?.trim() }
   if (p.v === 'change' && b) b.disabled = !okChg(d);
+  if (p.v === 'weekly' && t.dataset.m.startsWith('d.ch') && b) b.disabled = !okChg(d.ch[t.dataset.m.split('.')[2]]);
+  if (p.v === 'quarterly') { const n = app.querySelector('[data-a=qadd]'); if (n) n.disabled = !d.nt?.trim() }
 });
+// Tapping a slider without dragging it still counts as an answer.
+app.addEventListener('click', e => { const t = e.target, p = P0(); if (t.dataset?.r && p && p.d.sc[t.dataset.r] == null) { p.d.sc[t.dataset.r] = +t.value; keep(); draw() } });
 app.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.r) return draw(); // the eighth rating brings the old scores into view
   if (t.hasAttribute('data-file')) { const file = t.files[0]; t.value = ''; if (file) importFile(file); return }
   if (t.dataset.m === 'd.day') { const p = P0(), day = t.value || S.today, d = (S.log[p.id] || {})[day] || {}; p.d = { day, p: d.p, t: d.t, n: d.n }; draw() }
 });
@@ -133,7 +173,10 @@ const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.ta
 onSync(got => {
   const line = $('#syline'); if (line) { line.textContent = syncLine(); line.classList.toggle('err', Sync.state === 'error') }
   if (!got) return;
-  afterSync(); if (!typing()) draw(); // never rebuild the screen under someone's thumbs
+  afterSync();
+  const p = P0();
+  if (p && isCheckin(p.v) && !p.fin) { const done = finished(p); if (Array.isArray(done)) { p.fin = 1; p.r = done } else if (!p.touched) loadDraft(p) }
+  if (!typing()) draw(); // never rebuild the screen under someone's thumbs
 });
 addEventListener('online', () => schedule(200));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(200) });

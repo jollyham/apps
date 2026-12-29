@@ -7,10 +7,10 @@ export let S, recs = {};
 export const U = { tab: 'today', stack: [], sel: 'family', meta: {} };
 let onFail = () => {};
 export const failed = fn => { onFail = fn };
-const rebuild = () => { S = fromRecords(recs); S.today = today(); S.weeks = {}; S.quarters = {}; latestAnswers() };
+const rebuild = () => { S = fromRecords(recs); S.today = today(); latestAnswers() };
 export const latestAnswers = () => { S.qa = {}; for (const k of Object.keys(S.assess).sort()) { const [a, d] = k.split('|'); S.qa[a] = { d, a: S.assess[k] } } };
 export async function init() { recs = (await store.load('records')) || {}; U.meta = (await store.load('meta')) || {}; rebuild() }
-export function save() { if (stamp(recs, toFlat(S))) { store.put('records', recs).catch(onFail); schedule() } }
+export function save(wait) { if (stamp(recs, toFlat(S))) { store.put('records', recs).catch(onFail); schedule(wait) } }
 export function reload() { store.put('records', recs).catch(onFail); rebuild(); schedule() }
 export function saveMeta() { store.put('meta', U.meta).catch(onFail) }
 

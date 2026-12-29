@@ -3,9 +3,11 @@ import { S, U, Sync, syncOn } from './state.js';
 import { F, F8, tenScore } from './content.js';
 import { YEAR_END, days, f, wd, mon, plus, qEnd, iso } from './dates.js';
 import * as u from './ui.js';
+import { quarterDue, quarterFor, weekDue, weekFor } from './dates.js';
+import { weekly, quarterly, qName } from './checkin.js';
 const { esc, GR, ST, verse, shown, refOf, ar, G, W, Hb, live, qNow, isQ, cur, jan, low, wk, tally, I, chev, tag, status, seg, chips, area, text, pick, top, MIC, waves, key, wheel } = u;
-const optB=(m,i,v,t,s)=>`<button class="opt" data-a="set|${m}|${i}" aria-pressed="${v===i}"><b>${t}</b><span>${s}</span></button>`;
-const note=(d,t)=>`<div style="padding:11px 0"><div class="s">${d}</div><div>${esc(t)}</div></div>`;
+export const optB=(m,i,v,t,s)=>`<button class="opt" data-a="set|${m}|${i}" aria-pressed="${v===i}"><b>${t}</b><span>${s}</span></button>`;
+export const note=(d,t)=>`<div style="padding:11px 0"><div class="s">${d}</div><div>${esc(t)}</div></div>`;
 const readPassage = open => S.plan.verses.length ? `<details ${open ? 'open' : ''}><summary>${open ? esc(S.plan.ref) : 'Read ' + esc(S.plan.ref)}</summary><div class="pan">${verse(open ? 17 : 18)}</div></details>` : '';
 export const passageText = () => S.plan.verses.map(v => v[0] + ' ' + v[1]).join('\n');
 export const passageFields = () => `<label><h2>Reference</h2>${text('plan.ref', S.plan.ref, 'Book, chapter and verses')}</label><label><h2>Passage (KJV)</h2>${area('plan.passage', passageText(), 'One verse to a line, starting with its number', 8)}<span class="s">Put *stars* around words in italics.</span></label>`;
@@ -28,16 +30,22 @@ export const T = {
 today() {
   const done = h => !!(S.log[h.id] || {})[S.today], steps = live().filter(g => g.next), show = shown(), big = show === 'all' ? 20 : 26, fold = S.pref.fold;
   const blocks = [['p','Purpose',S.plan.purpose],['i','Intention',S.plan.intention],['a','Abandon',S.plan.abandon],['u','Pursue',S.growth.map((g, i) => i ? g.t.toLowerCase() : g.t).join(', ')],['g','Goal',S.plan.goal]];
+  // A waiting quarterly and this week's check-in can both be on offer.
+  const qd = quarterDue(S.today, S.quarters), wk0 = weekDue(S.today, S.weeks, S.quarters), qk = quarterFor(S.today, S.quarters);
+  const due = [qd && ['quarterly', qName(qd) + ' check-in', 'Take your time. You can stop and come back.'], wk0 && ['weekly', 'Weekly check-in', wk0 < mon(S.today) ? 'For last week. About 4 minutes' : 'About 4 minutes']].filter(Boolean);
+  const rows = [['weekly', 'Weekly check-in', S.weeks[weekFor(S.today, S.weeks)] ? 'Done this week' : 'Opens Friday'], ['quarterly', 'Quarterly check-in', S.quarters[qk] ? 'Done' : 'Due ' + f(qk)]];
   return `<div class="hero"><div class="row"><span class="s">${wd(S.today)}</span><button class="ic" data-a="open|settings" aria-label="Settings" style="margin-right:-10px">${I.gear}</button></div>
    <button data-a="open|verse" style="display:block;width:100%;margin-top:4px" aria-label="Open your verse and your year">${S.plan.verses.length ? `${verse(big, show)}<b style="display:block;font-size:15px;margin-top:8px">${refOf(show)}</b>` : '<p class="serif vs" style="font-size:24px">Add your passage</p>'}</button>${waves}</div>
   <div class="pad tabbed" style="padding-top:6px;gap:12px">
    ${S.pref.setup ? '' : '<button class="btn" data-a="setup">Finish setting up</button>'}
+   ${due.map(x => `<button class="btn" data-a="open|${x[0]}" style="text-align:left;border-radius:24px;padding:12px 18px"><b style="display:block">${x[1]}</b><span style="font-size:15px;font-weight:450;opacity:.8">${x[2]}</span></button>`).join('')}
    <div class="row"><h2>Your year</h2><button class="lnk" data-a="fold" aria-expanded="${!fold}">${fold ? 'Show' : 'Hide'}</button></div>
    ${fold ? '' : `<div class="mini">${blocks.map(x => `<button class="blk ${x[0]}" data-a="open|verse|${x[0]}"><b>${x[1]}</b><span class="serif">${esc(x[2]) || 'Not written yet'}</span></button>`).join('')}</div>`}
    <div class="row" style="margin-top:${fold ? 0 : 8}px"><h2>Habits</h2><button class="lnk" data-a="open|add|habit">Add</button></div>
    <div class="hab">${S.habits.filter(h => !h.off).map(h => { const on = done(h), g = ar(h.a)?.g || 'H'; return `<div class="hb ${g} ${on ? 'on' : ''}"><button class="ck" data-a="tick|${h.id}" aria-pressed="${on}" aria-label="${esc(h.n)} today"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13.4" fill="${on ? '#1f1a2b' : 'none'}" stroke="${on ? '#1f1a2b' : 'var(--bd)'}" stroke-width="1.8"/>${on ? `<path d="M9 15.5l4.2 4.2L21.5 11" fill="none" stroke="var(--${g})" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg></button><button class="go" data-a="open|habit|${h.id}">${esc(h.n)}<span>${tally(h)}${h.aim || h.k === 'number' ? '' : ' this week'}</span></button></div>` }).join('') || '<p class="s">No habits yet.</p>'}</div>
    <h2 style="margin-top:8px">Next steps</h2>
    <div class="hr">${steps.map(g => `<div class="row" style="min-height:54px;gap:4px"><button class="ic" data-a="stepdone|${g.id}" aria-label="Mark done: ${esc(g.next)}" style="margin-left:-8px"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13.4" fill="none" stroke="var(--bd)" stroke-width="1.8"/></svg></button><button data-a="open|goal|${g.id}" style="flex:1;min-height:54px">${esc(g.next)}</button>${tag(g.a)}</div>`).join('') || '<p class="s">Nothing waiting. Open a goal to set its next step.</p>'}</div>
+   <div class="pan hr" style="padding:2px 16px;margin-top:8px">${rows.map(x => `<button class="row" data-a="open|${x[0]}" style="width:100%;min-height:52px"><b style="font-weight:600">${x[1]}</b><span class="row s" style="gap:10px">${x[2]}${chev}</span></button>`).join('')}</div>
   </div>`},
 goals(){
   const L=live(),q=L.filter(isQ),y=L.filter(g=>!isQ(g)),end=S.goals.filter(g=>g.end),w=Math.max(1,Math.round(days(S.today,qNow())/7)),nq=qNow()!==qEnd(S.today);
@@ -62,6 +70,7 @@ wheel(){
 };
 
 export const X = {
+weekly, quarterly,
 verse(p) { const L = S.plan, ed = p.d.edit, B = (c, h, t) => `<section class="blk ${c}"><h2>${h}</h2>${t}</section>`,
    Tx = (k, n) => ed ? `<textarea data-m="plan.${k}" rows="${n}" aria-label="${k}">${esc(L[k])}</textarea>` : `<p class="serif">${esc(L[k]) || 'Not written yet'}</p>`,
    opts = ['all', ...L.verses.map(v => String(v[0]))];
@@ -82,7 +91,7 @@ change(p){const g=G(p.id),d=p.d;return`<div class="pad">${top('Change this goal'
 growth(p){const g=W(p.id);if(!g)return X.gone();const hs=S.habits.filter(h=>h.a===g.a&&!h.off);return`<div class="pad">${top('Pursuing '+esc(g.t.toLowerCase()),'','back')}${g.a?`<div>${tag(g.a)}</div>`:''}
   ${g.ask&&!p.d.edit?`<div class="pan"><div class="row"><span class="s">Your question</span><button class="lnk" data-a="edit" style="margin:-8px 0">Edit</button></div><p class="serif" style="font-size:20px;line-height:1.38">${esc(g.ask)}</p></div>`:g.want&&!p.d.edit?`<div class="pan stk" style="gap:4px"><span class="s">What you want to be different by December</span><p class="serif" style="font-size:20px;line-height:1.38">${esc(g.want)}</p></div>`:`<label><h2>Your question</h2>${area('growth.ask.'+g.id,g.ask,'What will you ask yourself about '+g.t.toLowerCase()+'?',3)}</label>`}
   <div class="stk"><h2>Add a note</h2>${area('d.note',p.d.note,'One honest moment, good or bad')}<button class="btn o" data-a="gnote|${g.id}" ${p.d.note?.trim()?'':'disabled'}>Save note</button></div>
-  ${g.q.map(q=>`<div class="pan stk" style="gap:6px"><b style="font-weight:650">${q.n}</b>${[['Where you grew',q.a],['Where you fell short',q.b],['What you\u2019re working on',q.c]].filter(x=>x[1]).map(x=>`<div><span class="s">${x[0]}</span><div>${esc(x[1])}</div></div>`).join('')}</div>`).join('')}
+  ${g.q.map(q=>`<div class="pan stk" style="gap:6px"><b style="font-weight:650">${q.n}</b>${[['Where you grew',q.a],['Where you fell short',q.b],['What you\u2019re working on',q.w]].filter(x=>x[1]).map(x=>`<div><span class="s">${x[0]}</span><div>${esc(x[1])}</div></div>`).join('')}</div>`).join('')}
   <div><h2>Your notes</h2><div class="hr">${g.notes.map(n=>note(wd(n.d),n.t)).join('')||'<p class="s" style="padding:10px 0">Nothing yet.</p>'}</div></div>
   ${hs.length?`<div><h2>What you\u2019ve been doing</h2><div class="hr">${hs.map(h=>`<button class="row" data-a="open|habit|${h.id}" style="width:100%;min-height:48px">${esc(h.n)}${chev}</button>`).join('')}</div></div>`:''}
   <p class="s">You\u2019ll look back on this ${f(qNow())}.</p><button class="txt" data-a="delpursuit|${g.id}">${p.d.sure?'Tap again to delete it for good':'Delete this pursuit'}</button></div>`},
@@ -132,11 +141,13 @@ ten(p){const a=ar(p.id),d=p.d,n=d.a.filter(Boolean).length,q=F(p.id).q;return`<d
 areas(){return`<div class="pad">${top('Name your areas','Short names fit the wheel best.','back')}${Object.keys(GR).map(g=>`<div class="stk"><span class="gh" style="background:var(--${g})">${GR[g]}</span>${S.areas.filter(a=>a.g===g).map(a=>`<input type="text" maxlength="12" data-m="area.${a.id}" value="${esc(a.n)}" aria-label="${GR[g]} area, now ${esc(a.n)}">`).join('')}</div>`).join('')}</div>`},
 gone(){return`<div class="pad">${top('That\u2019s gone','','back')}<p>It was removed.</p></div>`},
 };
-function chg(d,m,g,skip){return`<div class="stk">${optB(m+'c',0,d.c,'Make it smaller','Same date, less of it')}${d.c===0?text(m+'t',d.t??g.t):''}${optB(m+'c',1,d.c,'Move the date','Now due '+f(g.due))}${d.c===1?`<input type="date" data-m="${m}due" value="${d.due||plus(g.due,21)}" min="${S.today}" aria-label="New date">`:''}${optB(m+'c',2,d.c,'Replace it','Trade it for something better')}${d.c===2?text(m+'t',d.t,'The new goal'):''}${optB(m+'c',3,d.c,'Stop','It gets filed, not deleted')}${skip?optB(m+'c',4,d.c,'Decide next week','Leave it alone for now'):''}</div>${d.c<4?`<label><h2>What do you know now that you didn\u2019t then?</h2>${area(m+'w',d.w,MIC)}</label>`:''}<p class="s">What you first wrote stays on the goal.</p>`}
+// Three weeks later unless a date is picked, never past the end of the year.
+const moved=g=>{const n=plus(g.due,21);return n>YEAR_END?YEAR_END:n};
+export function chg(d,m,g,skip){return`<div class="stk">${optB(m+'c',0,d.c,'Make it smaller','Same date, less of it')}${d.c===0?text(m+'t',d.t??g.t):''}${optB(m+'c',1,d.c,'Move the date','Now due '+f(g.due))}${d.c===1?`<input type="date" data-m="${m}due" value="${d.due||moved(g)}" min="${S.today}" max="${YEAR_END}" aria-label="New date">`:''}${optB(m+'c',2,d.c,'Replace it','Trade it for something better')}${d.c===2?text(m+'t',d.t,'The new goal'):''}${optB(m+'c',3,d.c,'Stop','It gets filed, not deleted')}${skip?optB(m+'c',4,d.c,'Decide next week','Leave it alone for now'):''}</div>${d.c<4?`<label><h2>What do you know now that you didn\u2019t then?</h2>${area(m+'w',d.w,MIC)}</label>`:''}<p class="s">What you first wrote stays on the goal.</p>`}
 export const okChg=d=>d&&d.c!=null&&(d.c!==2||d.t?.trim());
-export function doChg(g,d){if(!d||d.c==null||d.c===4)return;const w=d.w?.trim()?' '+d.w.trim():'',log=t=>g.h.unshift({d:S.today,t:t+w});
+export function doChg(g,d){if(!d||d.c==null||d.c===4)return;const w=d.w?.trim()?' '+d.w.trim():'',log=t=>g.h.unshift({d:S.today,t:t+w,c:u.stamp()});
   if(d.c===0&&d.t&&d.t!==g.t){log(`Was \u201c${g.t}.\u201d`);g.t=d.t.trim()}
-  if(d.c===1){const n=d.due||plus(g.due,21);log(`Moved from ${f(g.due)} to ${f(n)}.`);g.due=n}
+  if(d.c===1){const n=d.due&&d.due<YEAR_END?d.due:d.due?YEAR_END:moved(g);log(`Moved from ${f(g.due)} to ${f(n)}.`);g.due=n}
   if(d.c===2){log(`Replaced \u201c${g.t}.\u201d`);g.t=d.t.trim();g.next=''}
   if(d.c===3){log('Stopped.');g.end='stop';g.endD=S.today}
   if(d.c<3)g.st=0}

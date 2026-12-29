@@ -11,3 +11,25 @@ export const qEnd = s => { const d = D(s); return iso(new Date(d.getFullYear(), 
 export const qTarget = (day, done = {}) => { const e = qEnd(day < PLAN_START ? PLAN_START : day), n = done[e] ? qEnd(plus(e, 1)) : e; return n > YEAR_END ? YEAR_END : n };
 export const f = (s, o = { month: 'long', day: 'numeric' }, now = today()) => D(s).toLocaleDateString('en-US', s.slice(0, 4) === now.slice(0, 4) ? o : { ...o, year: 'numeric' });
 export const wd = s => f(s, { weekday: 'long', month: 'long', day: 'numeric' });
+
+/* when the check-ins are offered */
+export const QUARTERS = ['2027-03-31', '2027-06-30', '2027-09-30', YEAR_END];
+const FIRST_WEEK = mon(PLAN_START), LAST_WEEK = mon(YEAR_END);
+const lastSeven = (t, e) => t >= plus(e, -6) && t <= e;
+// A quarterly opens in its last seven days and then waits until it's done.
+export const quarterDue = (t, done = {}) => QUARTERS.find(e => !done[e] && t >= plus(e, -6)) || null;
+export const quarterFor = (t, done = {}) => quarterDue(t, done) || qEnd(t < PLAN_START ? PLAN_START : t > YEAR_END ? YEAR_END : t);
+// Which week a weekly check-in belongs to. Monday can still finish the week before.
+export const weekFor = (t, done = {}) => {
+  const now = mon(t), prev = plus(now, -7);
+  if (D(t).getDay() === 1 && prev >= FIRST_WEEK && prev <= LAST_WEEK && !done[prev]) return prev;
+  return now < FIRST_WEEK ? FIRST_WEEK : now > LAST_WEEK ? LAST_WEEK : now;
+};
+// Offered Friday to Sunday, and on Monday for the week just past. Not during a quarterly's last seven days.
+export const weekDue = (t, weeks = {}, quarters = {}) => {
+  if (QUARTERS.some(e => !quarters[e] && lastSeven(t, e))) return null;
+  const k = weekFor(t, weeks), day = D(t).getDay(), now = mon(t);
+  if (weeks[k]) return null;
+  if (day === 1 && k === plus(now, -7)) return k;
+  return k === now && [5, 6, 0].includes(day) ? k : null;
+};

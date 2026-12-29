@@ -14,6 +14,9 @@ export const verse = (size, show = 'all') => `<p class="serif vs" style="font-si
 export const shown = () => { const s = S.pref.show || 'all'; return S.plan.verses.some(v => v[0] == s) ? s : 'all' };
 export const refOf = show => esc(show === 'all' ? S.plan.ref : S.plan.ref.replace(/:.*$/, ':' + show));
 
+/* history lines made in one go still sort in the order they were written */
+let last = 0; export const stamp = () => last = Math.max(Date.now(), last + 1);
+
 /* lookups */
 export const ar = id => S.areas.find(a => a.id === id), G = id => S.goals.find(g => g.id === id), W = id => S.growth.find(g => g.id === id), Hb = id => S.habits.find(h => h.id === id);
 export const live = () => S.goals.filter(g => !g.end), qNow = () => qTarget(S.today, S.quarters), isQ = g => g.due <= qNow();
@@ -21,7 +24,7 @@ const RANK = { setup: 0, weekly: 1, quarterly: 2, manual: 3 };
 export const cur = () => { const out = {}, best = {}; for (const [k, n] of Object.entries(S.sc)) { const [d, src, a] = k.split('|'), at = d + RANK[src]; if (!best[a] || at >= best[a]) { best[a] = at; out[a] = n } } return out };
 export const jan = () => { const out = {}; for (const [k, n] of Object.entries(S.sc)) { const [, src, a] = k.split('|'); if (src === 'setup') out[a] = n } return out };
 // A score set again the same day replaces the earlier one, whichever screen set it.
-export const setScore = (a, n, src = 'manual') => { if (src === 'setup') delete S.sc[`${S.today}|manual|${a}`]; S.sc[`${S.today}|${src}|${a}`] = n };
+export const setScore = (a, n, src = 'manual') => { for (const o of ['weekly', 'quarterly', 'manual']) delete S.sc[`${S.today}|${o}|${a}`]; S.sc[`${S.today}|${src}|${a}`] = n };
 export const low = id => { const a = S.qa?.[id]?.a; if (!a) return null; const m = Math.min(...a); return m < 4 ? F(id).q[a.indexOf(m)] : null };
 export const wk = (h, m) => Object.keys(S.log[h.id] || {}).filter(d => d >= m && d < plus(m, 7)).sort();
 export function tally(h, m = mon(S.today)) { const d = wk(h, m), unit = esc(h.u || '');
@@ -49,7 +52,7 @@ const arc=(r,a,b)=>`M${P(r,a)}A${r} ${r} 0 0 1 ${P(r,b)}`;
 const R0=20,PER=10,rOf=n=>R0+PER*n;
 export function wheel(now,then,sel,tap=true){
   const n=S.areas.length,w=360/n;
-  return`<svg class="wh" viewBox="-186 -176 372 352" ${tap?'':`role="img" aria-label="Wheel of life. ${S.areas.map(a=>esc(a.n)+' '+now[a.id]??'not scored').join(', ')}"`}>${S.areas.map((x,i)=>{
+  return`<svg class="wh" viewBox="-186 -176 372 352" ${tap?'':`role="img" aria-label="Wheel of life. ${S.areas.map(a=>esc(a.n)+' '+(now[a.id]??'not scored')).join(', ')}"`}>${S.areas.map((x,i)=>{
     const first=!i||S.areas[i-1].g!==x.g,last=i===n-1||S.areas[i+1].g!==x.g,a=-45+w*i+(first?2.6:.9),b=-45+w*(i+1)-(last?2.6:.9),m=(a+b)/2,s=now[x.id],r=rOf(s??0),L=rOf(10)+36,lx=L*Math.cos(m*Math.PI/180),ly=(L-4)*Math.sin(m*Math.PI/180);
     return`<g ${tap?`data-a="area|${x.id}" role="button" tabindex="0" aria-label="${esc(x.n)}, ${s==null?'not scored':s+' out of 10'}"`:''}><path d="${sect(R0,rOf(10),a,b)}" fill="var(--${x.g}t)"/><path class="fl" data-w="${x.id}|${s}|${a}|${b}" d="${sect(R0,r,a,b)}" fill="var(--${x.g})"/><path class="ed" d="${arc(r,a,b)}" fill="none" stroke="${s==null?'none':'var(--ink)'}" stroke-width="2.6"/>${then&&then[x.id]!=null&&s!=null&&then[x.id]!==s?`<path d="${arc(rOf(then[x.id]),a,b)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 4"/>`:''}<path class="rim" d="${sect(R0,rOf(10),a,b)}" fill="transparent" stroke="${sel===x.id?'var(--ink)':'none'}" stroke-width="3" stroke-linejoin="round"/><rect x="${lx-36}" y="${ly-22}" width="72" height="44" fill="transparent"/><text x="${lx.toFixed(0)}" y="${(ly-3).toFixed(0)}" text-anchor="middle" font-size="21" font-weight="700">${s??'–'}</text><text x="${lx.toFixed(0)}" y="${(ly+15).toFixed(0)}" text-anchor="middle" font-size="16" font-weight="600">${esc(x.n)}</text></g>`}).join('')}</svg>`;
 }
