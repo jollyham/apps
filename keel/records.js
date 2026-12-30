@@ -7,7 +7,7 @@ const KNOWN = ['plan', 'area', 'score', 'assess', 'goal', 'hist', 'growth', 'not
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const pickv = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== null).map(k => [k, o[k]]));
 const stampIds = x => { x.id ||= uid(); x.c ??= Date.now(); return x };
-const GOAL = ['t','a','due','st','next','why','end','endD','c'], GROW = ['t','a','ask','want','c'], HABIT = ['n','a','k','aim','u','off','c'];
+const GOAL = ['t','a','due','st','next','why','end','endD','c'], GROW = ['t','a','ask','want','c'], HABIT = ['n','a','k','aim','u','off','c','s'];
 
 export function toFlat(S) {
   const o = {}, put = (k, v) => { o[k] = JSON.parse(JSON.stringify(v)) };

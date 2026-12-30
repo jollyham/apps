@@ -64,6 +64,7 @@ const setP = (path, val) => {
   else if (path === 'plan.passage') S.plan.verses = parsePassage(val);
   else if (k[0] === 'plan') S.plan[k[1]] = val;
   else if (k[0] === 'growth') W(k[2])[k[1]] = val;
+  else if (k[0] === 'habit') { const h = Hb(k[2]); if (!h) return; if (val) h.s = 1; else delete h.s }
   else if (k[0] === 'area') { if (String(val).trim()) ar(k[1]).n = String(val).trim() }
   else { let o = P0().d; for (const x of k.slice(1, -1)) o = o[x] ||= {}; o[k.at(-1)] = val }
   if (P0() && isCheckin(P0().v) && path.startsWith('d.')) return keep();
@@ -120,7 +121,7 @@ const A = {
   add: () => { const p = P0(), d = p.d, t = d.t.trim();
     if (d.kind === 0) S.goals.push({ id: 'g' + uid(), t, a: d.a, due: d.term ? YEAR_END : qNow(), st: 0, next: (d.next || '').trim(), why: (d.why || '').trim(), h: [] });
     if (d.kind === 1) S.growth.push({ id: 'w' + uid(), t, a: d.pa || '', ask: '', want: (d.want || '').trim(), notes: [], q: [] });
-    if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: ['check', 'note', 'passage', 'number'][d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days' }); S.log[id] = {} }
+    if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: ['check', 'note', 'passage', 'number'][d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days', ...(d.s ? { s: 1 } : {}) }); S.log[id] = {} }
     save(); toast('Added'); if (p.walk) return A.skip(); U.stack.pop(); if (d.kind < 2 && U.tab === 'today' && !U.stack.length) U.tab = 'goals'; draw(1) },
   syncnow: () => run(),
   syncoff: () => { const p = P0(); if (!p.d.sure) { p.d.sure = 1; return draw() } p.d.sure = 0; disconnect(); draw(); toast('Sync is off') },

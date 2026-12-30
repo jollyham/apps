@@ -1,6 +1,6 @@
 // Helpers and the pieces screens are built from, including the wheel.
 import { S } from './state.js';
-import { D, f, mon, plus, qTarget } from './dates.js';
+import { D, f, mon, plus, qTarget, streak } from './dates.js';
 import { F } from './content.js';
 export const $ = s => document.querySelector(s);
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,6 +30,8 @@ export const wk = (h, m) => Object.keys(S.log[h.id] || {}).filter(d => d >= m &&
 export function tally(h, m = mon(S.today)) { const d = wk(h, m), unit = esc(h.u || '');
   if (h.k === 'number') { const t = d.reduce((n, x) => n + (+S.log[h.id][x].n || 0), 0); return (h.aim ? `${t} of ${h.aim}` : t) + (unit && unit !== 'days' ? ' ' + unit : '') }
   const u = n => n === 1 ? unit.replace(/s$/, '') : unit; return h.aim ? (d.length > h.aim ? `${d.length} ${unit}, aim ${h.aim}` : `${d.length} of ${h.aim} ${unit}`) : `${d.length} ${u(d.length)}` }
+// Nothing at all is shown when there's no streak.
+export const run = h => { if (!h.s) return ''; const x = streak(h, S.log[h.id], S.today); return x.n ? `${x.n} ${x.unit} in a row` : '' };
 export const I={gear:'<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>',x:'<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>',back:'<svg width="24" height="24" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
  today:'<svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.3l2.5 2.5 4.6-5.2"/></svg>',goals:'<svg width="26" height="26" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2.5 4L17 13H6"/></svg>',wheel:'<svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.2M12 12l-7.4 4.2"/></svg>'};
 export const chev='<svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="var(--bd)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M2 2l6 6-6 6"/></svg>';

@@ -33,3 +33,20 @@ export const weekDue = (t, weeks = {}, quarters = {}) => {
   if (day === 1 && k === plus(now, -7)) return k;
   return k === now && [5, 6, 0].includes(day) ? k : null;
 };
+
+/* streaks, only for habits that have the counter switched on */
+// With a weekly aim: weeks in a row that reached it. Without: days in a row.
+// Today, or this week, doesn't break a streak while there is still time.
+export const streak = (h, log = {}, t) => {
+  let n = 0;
+  if (h.aim) {
+    const got = m => [0, 1, 2, 3, 4, 5, 6].reduce((sum, i) => { const e = log[plus(m, i)]; return e ? sum + (h.k === 'number' ? +e.n || 0 : 1) : sum }, 0);
+    let m = mon(t);
+    if (got(m) < h.aim) m = plus(m, -7);
+    for (; got(m) >= h.aim; m = plus(m, -7)) n++;
+    return { n, unit: n === 1 ? 'week' : 'weeks' };
+  }
+  let d = log[t] ? t : plus(t, -1);
+  for (; log[d]; d = plus(d, -1)) n++;
+  return { n, unit: n === 1 ? 'day' : 'days' };
+};

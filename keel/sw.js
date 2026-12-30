@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION with every release so phones pick up the new files.
-const VERSION = 'keel-1.2';
+const VERSION = 'keel-1.3';
 const FILES = ['./', './index.html', './app.css', './fonts.css', './app.js', './state.js', './records.js', './store.js', './sync.js', './dates.js', './content.js', './ui.js', './screens.js', './checkin.js', './setup.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './fraunces.woff2', './fraunces-italic.woff2', './dmsans.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
