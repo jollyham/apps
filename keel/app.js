@@ -123,6 +123,7 @@ const A = {
     if (d.kind === 1) S.growth.push({ id: 'w' + uid(), t, a: d.pa || '', ask: '', want: (d.want || '').trim(), notes: [], q: [] });
     if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: ['check', 'note', 'passage', 'number'][d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days', ...(d.s ? { s: 1 } : {}) }); S.log[id] = {} }
     save(); toast('Added'); if (p.walk) return A.skip(); U.stack.pop(); if (d.kind < 2 && U.tab === 'today' && !U.stack.length) U.tab = 'goals'; draw(1) },
+  theme: v => { window.keelTheme.set(v); draw() },
   syncnow: () => run(),
   syncoff: () => { const p = P0(); if (!p.d.sure) { p.d.sure = 1; return draw() } p.d.sure = 0; disconnect(); draw(); toast('Sync is off') },
   syncon: async () => { const p = P0(), d = p.d, cfg = { owner: (d.owner || '').trim(), repo: (d.repo || '').trim(), token: (d.token || '').trim() };
@@ -182,8 +183,8 @@ onSync(got => {
 addEventListener('online', () => schedule(200));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(200) });
 
-failed(() => toast('Couldn’t save on this phone'));
-init().then(() => {
+if (window.top === window.self) failed(() => toast('Couldn’t save on this phone'));
+if (window.top === window.self) init().then(() => {
   if (!S.pref.setup) U.stack = [startSetup(S.pref.setupStep)];
   draw(1); atMidnight(); navigator.storage?.persist?.(); schedule(50);
 }).catch(() => { app.innerHTML = '<div class="pad"><h1>Keel</h1><p>This phone wouldn’t open the app’s storage. Close the app and open it again.</p></div>' });

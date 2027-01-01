@@ -24,6 +24,7 @@ export async function check(c, net = fetch) {
 
 // get() returns the live local records; take(remote) folds newer remote records into them.
 export async function syncOnce(c, get, take, net = fetch) {
+  await check(c, net); // stop at once if the repo has since been made public
   const url = base(c) + '/contents/data.json';
   for (let i = 0; i < 5; i++) {
     const res = await net(url + '?t=' + Date.now(), { headers: headers(c), cache: 'no-store' });

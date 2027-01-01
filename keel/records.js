@@ -29,17 +29,53 @@ export function toFlat(S) {
   return o;
 }
 
+/* Nothing read from storage, a backup or the data repo is trusted to have the right shape.
+   Anything that doesn't fit is replaced with something harmless, so it can't break a page or add to one. */
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const str = x => typeof x === 'string';
+const num = x => typeof x === 'number' && Number.isFinite(x);
+const date = x => str(x) && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const small = x => typeof x === 'number' || (str(x) && /^\d{1,6}(\.\d{1,3})?$/.test(x));
+const fix = (v, ok, fallback, keys) => { for (const k of keys) if (v[k] !== undefined && !ok(v[k])) { if (fallback === undefined) delete v[k]; else v[k] = fallback } };
+const rows = v => Array.isArray(v) ? v.filter(r => Array.isArray(r) && str(r[0])).map(r => [r[0].replace(/[<>&"']/g, ''), str(r[1]) || num(r[1]) ? r[1] : '']) : 1;
+function draft(v) {
+  if (!isObj(v) || !isObj(v.d)) return { d: {}, step: 0 };
+  const d = v.d;
+  for (const k of ['st', 'why', 'diff', 'next', 'ch', 'sc', 'q', 'g', 'h']) if (d[k] !== undefined && !isObj(d[k])) delete d[k];
+  fix(d, str, '', ['year', 'moment', 'nt', 'na']);
+  if (d.new !== undefined) d.new = Array.isArray(d.new) ? d.new.filter(x => isObj(x) && str(x.t) && str(x.a)) : [];
+  for (const k of Object.keys(d.sc || {})) if (!num(d.sc[k])) delete d.sc[k];
+  for (const m of [d.ch, d.q, d.g]) for (const k of Object.keys(m || {})) { if (!isObj(m[k])) delete m[k]; else { fix(m[k], date, undefined, ['due']); fix(m[k], str, '', ['t', 'w', 'a', 'b', 'tt', 'ar']) } }
+  for (const k of ['diff', 'next']) for (const id of Object.keys(d[k] || {})) if (!str(d[k][id])) delete d[k][id];
+  return { d, step: num(v.step) ? v.step : 0 };
+}
+export function clean(type, v) {
+  if (type === 'plan' || type === 'area' || type === 'score' || type === 'assess') return v; // checked by name below
+  if (type === 'week' || type === 'quarter') return rows(v);
+  if (type === 'draft') return draft(v);
+  if (type === 'pref') return str(v) || num(v) ? v : 0;
+  if (!isObj(v)) v = {};
+  fix(v, str, '', ['t', 'a', 'b', 'w', 'ask', 'want', 'why', 'next', 'u', 'p']);
+  // n and k mean different things in different records
+  fix(v, type === 'entry' ? small : str, '', ['n']);
+  fix(v, type === 'hist' ? num : str, type === 'hist' ? 1 : 'check', ['k']);
+  fix(v, num, 0, ['st', 'aim', 'c', 'off', 's']);
+  fix(v, date, '2027-12-31', ['due']);
+  fix(v, date, undefined, ['d', 'endD']);
+  return v;
+}
+
 export function fromRecords(recs) {
   const S = { plan: { ref: '', verses: [], purpose: '', intention: '', abandon: '', goal: '' }, areas: AREAS.map(([id, n, g]) => ({ id, n, g })),
     sc: {}, assess: {}, weeks: {}, quarters: {}, draft: {}, goals: [], growth: [], habits: [], log: {}, yr: [], pref: {} };
   const hist = {}, notes = {}, looks = {};
   for (const [key, r] of Object.entries(recs)) {
     if (r.del) continue;
-    const [type, ...p] = key.split('/'), v = JSON.parse(JSON.stringify(r.v));
-    if (type === 'plan') S.plan[p[0]] = v;
-    else if (type === 'area') { const a = S.areas.find(x => x.id === p[0]); if (a) a.n = v }
-    else if (type === 'score') S.sc[p[0]] = v;
-    else if (type === 'assess') S.assess[p[0]] = v;
+    const [type, ...p] = key.split('/'), v = clean(type, JSON.parse(JSON.stringify(r.v)));
+    if (type === 'plan') { if (p[0] === 'verses') S.plan.verses = (Array.isArray(v) ? v : []).filter(x => Array.isArray(x) && num(x[0]) && str(x[1])); else if (PLAN.includes(p[0])) S.plan[p[0]] = str(v) ? v : '' }
+    else if (type === 'area') { const a = S.areas.find(x => x.id === p[0]); if (a && str(v)) a.n = v }
+    else if (type === 'score') { if (num(v)) S.sc[p[0]] = Math.max(1, Math.min(10, Math.round(v))) }
+    else if (type === 'assess') { if (Array.isArray(v) && v.every(num)) S.assess[p[0]] = v }
     else if (type === 'goal') S.goals.push({ ...v, id: p[0], h: [] });
     else if (type === 'growth') S.growth.push({ ...v, id: p[0], notes: [], q: [] });
     else if (type === 'habit') S.habits.push({ ...v, id: p[0] });
