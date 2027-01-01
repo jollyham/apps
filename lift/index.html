@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-ALs64XfhladJNJuO2LS9t9QZJhyIIBFsbbu51vAkdH0='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ecebe6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101112" media="(prefers-color-scheme: dark)">
@@ -223,6 +224,8 @@ label.lb{display:block;font-weight:600;margin:16px 0 6px}
 
 <script>
 {
+// Don't run inside another site's frame. (The Claude versions run in a frame, so this is for GitHub Pages only.)
+if (location.hostname.endsWith('.github.io') && window.top !== window.self) { document.documentElement.hidden = true; throw new Error('framed'); }
 const PLAN={
  legs:{name:'Legs',ex:[['Box jump (step down)','r','3 × 3'],['Back squat','wr','4 × 5–8'],['Romanian deadlift','wr','3 × 6–8'],['RFE split squat (DBs)','wr','3 × 6–8','per leg'],['Leg extension','wr','2 × 8–12'],['Leg curl','wr','2 × 8–12'],['Standing calf raise','wr','3 × 8–12']]},
  torso:{name:'Torso',ex:[['Med-ball rotational throw','wr','3 × 3','per side'],['Bench press','wr','4 × 5–8'],['Weighted chin-up','wr','4 × 5–8','','+lb'],['Seated DB overhead press','wr','3 × 6–10'],['Landmine row','wr','3 × 6–10'],['Reverse fly','wr','2 × 12–15']]},
@@ -248,11 +251,38 @@ const same=a=>a.every(x=>x===a[0]);
 function week(s){const diff=Math.round((parseD(s)-new Date(2026,11,7))/864e5);if(diff<0)return diff>=-6?0:null;const w=Math.floor(diff/7)+1;return w<=13?w:null}
 function phase(w){return w===0?'Test week':w<=2?'Ramp-in':w===3?'Christmas flex':w<=8?'Build 1':w===9?'Deload':w<=12?'Build 2':'Retest'}
 
+/* safety:start */
+// Nothing read from storage, a backup or the data repo is trusted to have the right shape.
+// Good data comes back as the very same object, so loading never rewrites it.
+const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const isDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
+const sameList=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+function cleanExercise(e){const bad={};
+  if(typeof e.n!=='string')bad.n=String(e.n??'Exercise');
+  const sets=Array.isArray(e.sets)?e.sets.filter(isObj):[];if(!Array.isArray(e.sets)||!sameList(sets,e.sets))bad.sets=sets;
+  return Object.keys(bad).length?{...e,...bad}:e}
+function cleanSession(s){if(!isObj(s)||typeof s.id!=='string'||!s.id)return null;const bad={};
+  if(!isDate(s.date))bad.date=isDate(s.id.slice(0,10))?s.id.slice(0,10):'2000-01-01';
+  if(typeof s.day!=='string')bad.day='legs';
+  if(s.notes!==undefined&&typeof s.notes!=='string')bad.notes='';
+  const list=Array.isArray(s.ex)?s.ex.filter(isObj).map(cleanExercise):[];if(!Array.isArray(s.ex)||!sameList(list,s.ex))bad.ex=list;
+  return Object.keys(bad).length?{...s,...bad}:s}
+function cleanSessions(m){if(!isObj(m))return{};const out={};let changed=false;
+  for(const[k,s]of Object.entries(m)){const c=cleanSession(s);if(c)out[k]=c;if(c!==s)changed=true}
+  return changed?out:m}
+function cleanGear(g){if(!isObj(g)||!Array.isArray(g.bars))return null;
+  const bars=g.bars.filter(b=>isObj(b)&&typeof b.id==='string');const gear=isObj(g.gear)?g.gear:{};
+  return sameList(bars,g.bars)&&gear===g.gear?g:{...g,bars,gear}}
+function cleanDoc(d){if(!isObj(d))return null;const out={...d};
+  if(d.sessions!==undefined)out.sessions=cleanSessions(d.sessions);
+  if(d.gear!==undefined){const g=cleanGear(d.gear);if(g)out.gear=g;else delete out.gear}
+  return out}
+/* safety:end */
 let sessions={},cur,mode='c',db=null,col=null,saveT=0,busy=false,again=false,gT=0;
 let store={bars:[{id:'oly',name:'Olympic bar',w:45},{id:'ez',name:'EZ bar',w:25}],gear:{},updatedAt:0};
 const open=new Set();
-try{sessions=JSON.parse(localStorage.getItem('liftlog.v1')||'{}').sessions||{}}catch(e){}
-try{const g=JSON.parse(localStorage.getItem('liftlog.gear.v1')||'null');if(g&&Array.isArray(g.bars))store={bars:g.bars,gear:g.gear||{},updatedAt:g.updatedAt||0}}catch(e){}
+try{sessions=cleanSessions(JSON.parse(localStorage.getItem('liftlog.v1')||'{}').sessions||{})}catch(e){}
+try{const g=cleanGear(JSON.parse(localStorage.getItem('liftlog.gear.v1')||'null'));if(g)store={bars:g.bars,gear:g.gear||{},updatedAt:g.updatedAt||0}}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem('liftlog.v1',JSON.stringify({sessions}))}catch(e){}};
 const gearDoc=()=>Object.assign({id:'gear'},clone(store));
 function saveGear(){store.updatedAt=Date.now();try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}Sync.schedule();
@@ -417,7 +447,7 @@ async function saveBackup(){if(cur.touched)await flush();const name='Chalk-backu
   try{const f=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});marked();bkMsg('Backup saved');return}}catch(e){if(e&&e.name==='AbortError')return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();marked();bkMsg('Backup downloaded')}catch(e){bkMsg('Couldn’t save a file here. Use Copy as text.')}}
 async function copyBackup(){try{await navigator.clipboard.writeText(backupJSON());marked();bkMsg('Backup copied')}catch(e){bkMsg('Copy isn’t allowed here')}}
-function restoreFrom(text){let d;try{d=JSON.parse(text)}catch(e){bkMsg('That file isn’t a Chalk backup');return}
+function restoreFrom(text){let d;try{d=cleanDoc(JSON.parse(text))}catch(e){bkMsg('That file isn’t a Chalk backup');return}
   if(!d||d.app!=='lift-log'||!d.sessions||typeof d.sessions!=='object'){bkMsg('That file isn’t a Chalk backup');return}
   let added=0,updated=0;const had=Object.keys(sessions).length;
   for(const s0 of Object.values(d.sessions)){if(!s0||!s0.id||!s0.day||!Array.isArray(s0.ex))continue;const s=tombs[s0.id]?{...s0,updatedAt:Date.now()}:s0;delete tombs[s.id];const h=sessions[s.id];
@@ -454,7 +484,7 @@ var Sync={
     return new Error(m)},
   async get(){const res=await fetch(this.url()+'?t='+Date.now(),{headers:this.headers(),cache:'no-store'});
     if(res.status===404)return{data:null,sha:null};if(!res.ok)throw await this.err(res);
-    const j=await res.json(),t=b64d(j.content||'');return{data:t.trim()?JSON.parse(t):null,sha:j.sha}},
+    const j=await res.json(),t=b64d(j.content||'');return{data:t.trim()?cleanDoc(JSON.parse(t)):null,sha:j.sha}},
   async put(data,sha){const body={message:'Chalk sync '+new Date().toLocaleString(),content:b64e(JSON.stringify(data,null,1)+'\n'),...(sha?{sha}:{})};
     const res=await fetch(this.url(),{method:'PUT',headers:{...this.headers(),'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(res.status===409||res.status===422)return{conflict:true};if(!res.ok)throw await this.err(res);return{sha:(await res.json()).content.sha}},
@@ -462,7 +492,8 @@ var Sync={
     if(!this.on())return;if(this.running){this.again=true;return}
     if(!navigator.onLine){this.set('offline','Offline. Changes sync when you’re back online.');return}
     this.running=true;this.set('syncing');
-    try{for(let i=0;;i++){
+    try{await this.test(this.cfg); // every sync: stop at once if the repo has since been made public
+      for(let i=0;;i++){
         if(cur.touched)await flush();
         const remote=await this.get();const merged=mergeLift(localDoc(),remote.data);
         if(!remote.data||stableDoc(remote.data)!==stableDoc(merged)){const r=await this.put(merged,remote.sha);if(r.conflict){if(i>=4)throw new Error('Another device kept changing the data. Try again.');continue}}
@@ -471,7 +502,7 @@ var Sync={
     finally{this.running=false;if(this.again){this.again=false;this.schedule(300)}}},
   async test(c){const res=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`,{headers:this.headers(c),cache:'no-store'});
     if(!res.ok)throw await this.err(res);const r=await res.json();
-    if(r.private===false)throw new Error('That repo is public. Use a private repo so your workouts stay private.');
+    if(r.private!==true)throw new Error('That repo is public. Use a private repo so your workouts stay private.');
     if(r.permissions&&!r.permissions.push)throw new Error('The token can read this repo but not write to it. Give it Contents: Read and write.')}
 };
 function localDoc(){return{sessions,tombs,gear:store}}
@@ -512,7 +543,7 @@ const d0=today();load(pickDay(d0),d0);status('Saved on this device');syncUI();Sy
 
 (async()=>{try{if(!window.claude||!claude.use)return;const[d,u]=await Promise.all([claude.use('db'),claude.use('user')]);if(!d||!u)return;const id=await u.id();if(!id)return;
   db=d;col=db.collection('data/users/'+id);let first=true;const lt=setTimeout(()=>status('Account sync not reachable yet'),10000);
-  col.onSnapshot(snap=>{if(snap.metadata.fromCache)return;clearTimeout(lt);const m={};let rg=null;snap.docs.forEach(x=>{const v=x.data();if(v&&v.id==='gear'){rg=v;return}if(v&&v.id&&v.day&&Array.isArray(v.ex))m[v.id]=clone(v)});
+  col.onSnapshot(snap=>{if(snap.metadata.fromCache)return;clearTimeout(lt);const m={};let rg=null;snap.docs.forEach(x=>{const v=x.data();if(v&&v.id==='gear'){rg=cleanGear(v);return}if(v&&v.id&&v.day&&Array.isArray(v.ex)){const c=cleanSession(v);if(c)m[c.id]=clone(c)}});
     if(rg&&Array.isArray(rg.bars)&&(rg.updatedAt||0)>(store.updatedAt||0)){store={bars:clone(rg.bars),gear:clone(rg.gear||{}),updatedAt:rg.updatedAt};try{localStorage.setItem('liftlog.gear.v1',JSON.stringify(store))}catch(e){}renderBars()}
     if(first&&store.updatedAt&&(!rg||(rg.updatedAt||0)<store.updatedAt)){const c=col;Promise.resolve().then(()=>c.doc('gear').set(gearDoc())).catch(()=>{})}
     if(first){first=false;const local=Object.values(sessions).filter(s=>!m[s.id]);(async()=>{for(const s of local){try{await col.doc(s.id).set(s)}catch(e){}}})();local.forEach(s=>m[s.id]=s)}
