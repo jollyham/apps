@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-Cb7FJ9ArkgQsIn1ui1HJnZuFNE92MtzTqcSPYmY+wT0='; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
@@ -304,7 +305,9 @@ h2{font-size:22px;font-weight:700;margin:26px 4px 10px;letter-spacing:.005em}
 
 <script>
 {
-const APP_VERSION = '1.4';
+// Don't run inside another site's frame. (The Claude versions run in a frame, so this is for GitHub Pages only.)
+if (location.hostname.endsWith('.github.io') && window.top !== window.self) { document.documentElement.hidden = true; throw new Error('framed'); }
+const APP_VERSION = '1.5';
 const SEED = null; // your data comes in from a backup file, never from the code
 const KEY = 'truckLog.v1';
 const CATS = {
@@ -318,8 +321,46 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ico = (id, cls='') => `<svg viewBox="0 0 24 24" class="${cls}"><use href="#${id}"/></svg>`;
 const num = v => (v === '' || v === null || v === undefined || isNaN(+v)) ? null : +v;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-const money = (n, d=2) => n == null ? '—' : '$' + n.toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
-const miles = n => n == null ? '—' : n.toLocaleString('en-US', {maximumFractionDigits:1});
+/* safety:start */
+// Nothing read from storage, a backup or the data repo is trusted to have the right shape.
+// Good data comes back as the very same object, so loading never rewrites it.
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const isDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const NUMBERS = {fuel:['odometer','gallons','price','total'], service:['odometer','partsCost','laborCost']};
+function cleanNumber(x){
+  if (x === null || x === undefined || (typeof x === 'number' && isFinite(x))) return x;
+  return typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x) ? +x : null;
+}
+function cleanRecord(kind, r){
+  const bad = {};
+  for (const k of NUMBERS[kind]) { const v = cleanNumber(r[k]); if (v !== r[k]) bad[k] = v; }
+  if (!isDate(r.date)) bad.date = '2000-01-01';   // stays visible, so it can be corrected
+  return Object.keys(bad).length ? {...r, ...bad} : r;
+}
+function cleanList(kind, list){
+  if (!Array.isArray(list)) return [];
+  const out = list.filter(isObj).map(r => cleanRecord(kind, r));
+  return out.length === list.length && out.every((r, i) => r === list[i]) ? list : out;
+}
+function cleanVehicle(v){
+  if (v === undefined) return v;
+  if (!isObj(v)) return {};
+  const bad = {};
+  if (v.purchaseDate && !isDate(v.purchaseDate)) bad.purchaseDate = '';
+  if (v.purchasePrice !== '' && cleanNumber(v.purchasePrice) !== v.purchasePrice) bad.purchasePrice = cleanNumber(v.purchasePrice);
+  return Object.keys(bad).length ? {...v, ...bad} : v;
+}
+function cleanDoc(d){
+  if (!isObj(d)) return null;
+  const bad = {};
+  for (const k of ['fuel', 'service']) if (d[k] !== undefined) { const v = cleanList(k, d[k]); if (v !== d[k]) bad[k] = v; }
+  const v = cleanVehicle(d.vehicle); if (v !== d.vehicle) bad.vehicle = v;
+  if (d.meta && d.meta.lastBackup && typeof d.meta.lastBackup !== 'string') bad.meta = {...d.meta, lastBackup:''};
+  return Object.keys(bad).length ? {...d, ...bad} : d;
+}
+/* safety:end */
+const money = (n, d=2) => n == null ? '—' : '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+const miles = n => n == null ? '—' : Number(n).toLocaleString('en-US', {maximumFractionDigits:1});
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const parseD = iso => { const [y,m,d] = iso.split('-').map(Number); return new Date(y, m-1, d); };
 const fmtD = iso => iso ? `${MONTHS.at(+iso.slice(5,7)-1).slice(0,3)} ${+iso.slice(8,10)}, ${iso.slice(0,4)}` : '';
@@ -339,7 +380,7 @@ let mode = IN_CLAUDE ? 'connecting' : 'local';   // 'connecting' | 'cloud' | 'lo
 let memoryOnly = false, needsSetup = false, cloudNote = '';
 let cloud = null, downloadsNS = null;
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
-function readJSON(k){ try { const r = localStorage.getItem(k); if (r) { const d = JSON.parse(r); if (d && Array.isArray(d.fuel)) return d; } } catch(e){} return null; }
+function readJSON(k){ try { const r = localStorage.getItem(k); if (r) { const d = JSON.parse(r); if (d && Array.isArray(d.fuel)) return cleanDoc(d); } } catch(e){} return null; }
 function writeJSON(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } }
 const emptyState = () => ({app:'truck-log', schema:1, vehicle:{name:'My truck'}, fuel:[], service:[], meta:{}});
 function seedState(){ const d = clone(SEED || emptyState()); d.meta = {created:new Date().toISOString()}; return d; }
@@ -416,15 +457,15 @@ async function connectCloud(){
     if (!got.fuel || !got.service || !got.profile) return;
     clearTimeout(timer); if (sure.fuel && sure.service && sure.profile) cloudNote = '';
     const p = got.profile.data || {};
-    state = {app:'truck-log', schema:1, vehicle:p.vehicle || {name:'My truck'}, meta:p.meta || {}, fuel:got.fuel, service:got.service};
+    state = {app:'truck-log', schema:1, vehicle:cleanVehicle(p.vehicle) || {name:'My truck'}, meta:p.meta || {}, fuel:got.fuel, service:got.service};
     mode = 'cloud';
     needsSetup = sure.fuel && sure.service && sure.profile && !got.profile.exists && !got.fuel.length && !got.service.length;
     persist(); render();
   };
   const fail = e => { clearTimeout(timer); cloudNote = 'Lost the connection to your account. Reopen the app to reconnect.'; render(); };
-  const items = snap => snap.docs.map(d => ({...d.data(), id:d.id}));
-  cloud.fuel.onSnapshot(snap => { got.fuel = items(snap); sure.fuel = sure.fuel || !snap.metadata.fromCache; apply(); }, fail);
-  cloud.service.onSnapshot(snap => { got.service = items(snap); sure.service = sure.service || !snap.metadata.fromCache; apply(); }, fail);
+  const items = kind => snap => cleanList(kind, snap.docs.map(d => ({...d.data(), id:d.id})));
+  cloud.fuel.onSnapshot(snap => { got.fuel = items('fuel')(snap); sure.fuel = sure.fuel || !snap.metadata.fromCache; apply(); }, fail);
+  cloud.service.onSnapshot(snap => { got.service = items('service')(snap); sure.service = sure.service || !snap.metadata.fromCache; apply(); }, fail);
   profile.onSnapshot(snap => { got.profile = {exists:snap.exists, data:snap.exists ? clone(snap.data()) : null}; sure.profile = sure.profile || !snap.metadata.fromCache; apply(); }, fail);
 }
 function goLocal(){
@@ -461,7 +502,7 @@ const Sync = {
     if (res.status === 404) return {data:null, sha:null};
     if (!res.ok) throw await this.err(res);
     const j = await res.json(), t = b64d(j.content || '');
-    return {data:t.trim() ? JSON.parse(t) : null, sha:j.sha};
+    return {data:t.trim() ? cleanDoc(JSON.parse(t)) : null, sha:j.sha};
   },
   async put(data, sha){
     const body = {message:`Glovebox sync ${new Date().toLocaleString()}`, content:b64e(JSON.stringify(data, null, 1) + '\n'), ...(sha ? {sha} : {})};
@@ -476,6 +517,7 @@ const Sync = {
     if (!navigator.onLine) { this.set('offline', 'Offline. Changes sync when you\'re back online.'); return; }
     this.running = true; this.set('syncing');
     try {
+      await this.test(this.cfg);   // every sync: stop at once if the repo has since been made public
       for (let i = 0; ; i++) {
         const remote = await this.get();
         const merged = mergeTruck(localDoc(), remote.data);
@@ -494,7 +536,7 @@ const Sync = {
     const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, {headers:this.headers(c), cache:'no-store'});
     if (!res.ok) throw await this.err(res);
     const r = await res.json();
-    if (r.private === false) throw new Error('That repo is public. Use a private repo so your data stays private.');
+    if (r.private !== true) throw new Error('That repo is public. Use a private repo so your data stays private.');
     if (r.permissions && !r.permissions.push) throw new Error('The token can read this repo but not write to it. Give it Contents: Read and write.');
   }
 };
@@ -841,7 +883,7 @@ function renderFuel(c){
       <div class="top"><span class="badge-ic">${ico('i-fuel')}</span>
         <span><div class="d">${fmtD(f.date)}</div><div class="m">${money(f.total)}</div></span>
         <span class="r"><div class="odo">${miles(f.odometer)} mi</div>${f.miles != null ? `<span class="chip">+${miles(f.miles)} mi</span>` : ''}</span></div>
-      <div class="bot">${f.gallons != null ? `<span>${ico('i-drop')}${f.gallons} gal · $${f.price != null ? f.price.toFixed(3) : '—'}/gal</span>` : ''}${stats}</div>
+      <div class="bot">${f.gallons != null ? `<span>${ico('i-drop')}${esc(f.gallons)} gal · $${f.price != null ? f.price.toFixed(3) : '—'}/gal</span>` : ''}${stats}</div>
     </button>`;
   }
   if (!list.length) html += `<div class="empty">No fill-ups yet. Tap + to add your first one.</div>`;
@@ -1100,7 +1142,7 @@ async function copyBackup(){
 }
 function restoreFrom(text){
   let d;
-  try { d = JSON.parse(text); } catch(e) { toast('That file isn\'t a backup'); return; }
+  try { d = cleanDoc(JSON.parse(text)); } catch(e) { toast('That file isn\'t a backup'); return; }
   if (!d || d.app !== 'truck-log' || !Array.isArray(d.fuel) || !Array.isArray(d.service)) { toast('That file isn\'t a backup'); return; }
   const tb = (state.meta || {}).tombs || {}, rt = new Date().toISOString();
   for (const k of ['fuel', 'service']) d[k] = d[k].map(r => tb[k + ':' + r.id] ? {...r, updated:rt} : r);
