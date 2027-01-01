@@ -75,3 +75,24 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 label.btn{display:grid;place-items:center;cursor:pointer}label.btn:focus-within{outline:3px solid var(--sky3);outline-offset:2px}
 .err{color:var(--ink);font-weight:650}
+
+/* laptops and wide windows. Under 900px nothing here applies, and .col adds nothing to the layout */
+.col{display:contents}
+@media (min-width:900px){
+ body{background:var(--page)}
+ #app{max-width:none}
+ nav{left:0;top:0;bottom:0;transform:none;width:208px;grid-template-columns:1fr;align-content:start;gap:4px;padding:24px 12px;border-top:0;border-right:1px solid var(--line);background:var(--pan)}
+ nav button{height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:26px;font-size:17px}
+ nav [aria-current]{background:var(--seg)}
+ nav::before{content:"Keel";font:600 28px/1 var(--serif);font-variation-settings:"SOFT" 100,"WONK" 0;padding:0 14px 20px}
+ #app:has(nav){padding-left:208px}
+ .hero .vs{font-size:28px!important;max-width:40em}
+ .hero{padding-inline:max(32px,calc((100% - 1056px)/2))}
+ .pad.tabbed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;align-content:start;align-items:start;width:100%;max-width:1120px;margin:0 auto;padding:24px 32px 48px}
+ .pad.tabbed>:not(.col){grid-column:1/-1}
+ .col{display:flex;flex-direction:column;gap:14px}
+ .col>:first-child{margin-top:0!important}
+ #app:not(:has(nav))>.pad{width:100%;max-width:640px;margin:0 auto;padding:32px 24px 48px}
+ #app:not(:has(nav)) svg.wh{max-width:480px;margin:0 auto}
+ .end{margin-top:24px}
+}
