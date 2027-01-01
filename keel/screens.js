@@ -105,8 +105,17 @@ habit(p){const h=Hb(p.id);if(!h)return X.gone();const g=ar(h.a)?.g||'H',m=mon(S.
   ${h.k==='check'?'':`<div class="hr">${es.map(d=>{const e=S.log[h.id][d];return`<button data-a="open|entry|${h.id}|${d}" style="display:block;width:100%;padding:12px 0"><span class="row" style="align-items:baseline"><b style="font-weight:650">${esc(e.p||(e.n?e.n+' '+(h.u==='days'?'':h.u):''))||(e.t?'':'Marked')}</b><span class="s">${d===S.today?'Today':f(d,{weekday:'short',month:'short',day:'numeric'})}</span></span>${e.t?`<span>${esc(e.t)}</span>`:''}</button>`}).join('')||'<p class="s">What you write shows up here.</p>'}</div>`}
   <button class="btn o" data-a="open|entry|${h.id}|${plus(S.today,-1)}">Fill in another day</button>
   <div class="row"><h2>Weekly aim</h2><div class="step"><button data-a="aim|${h.id}|-1" aria-label="Lower aim">\u2212</button><b style="width:58px;font-size:${h.aim?21:16}px">${h.aim||'None'}</b><button data-a="aim|${h.id}|1" aria-label="Raise aim">+</button></div></div>
+  <button class="btn o" data-a="open|edithabit|${h.id}">Edit this habit</button>
   <div class="stk"><h2>Streak counter</h2>${seg('habit.s.'+h.id,['Off','On'],h.s?1:0)}</div>
   <button class="txt" data-a="drop|${h.id}">${p.d.sure?'Tap again to remove it':'Remove this habit'}</button></div>`},
+edithabit(p){const h=Hb(p.id),d=p.d;if(!h)return X.gone();return`<div class="pad">${top('Edit this habit','','back')}
+  <label><h2>What is it?</h2>${text('d.n',d.n,'Prayer')}</label>
+  <label><h2>Which area?</h2>${pick('d.a',d.a)}</label>
+  <div class="stk"><h2>What do you save?</h2>${chips('d.k',['Just a check','A note','A passage','A number'],d.k)}</div>
+  ${d.k===3?`<label><h2>Counted in</h2>${text('d.u',d.u,'miles, pages, minutes')}</label>`:''}
+  <div class="row"><h2>Weekly aim</h2><div class="step"><button data-a="inc|d.aim|-1" aria-label="Lower aim">\u2212</button><b style="width:58px;font-size:${d.aim?21:16}px">${d.aim||'None'}</b><button data-a="inc|d.aim|1" aria-label="Raise aim">+</button></div></div>
+  <p class="s">Everything you\u2019ve already marked or written stays.</p>
+  <div class="end"><button class="btn" data-a="savehabit|${h.id}" ${d.n.trim()?'':'disabled'}>Save</button></div></div>`},
 entry(p){const h=Hb(p.id),d=p.d;return`<div class="pad">${top(esc(h.n))}
   <label><h2>Day</h2><input type="date" data-m="d.day" value="${d.day}" max="${S.today}"></label>
   ${h.k==='passage'?`<label><h2>What did you read?</h2>${text('d.p',d.p,'Romans 6')}</label>`:''}

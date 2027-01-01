@@ -37,6 +37,7 @@ function keep() {
 }
 const move = n => { const p = P0(), steps = p.v === 'weekly' ? wSteps(p) : qSteps(p); p.step = Math.max(0, Math.min(steps.length - 1, p.step + n)); keep(); draw(1) };
 
+const KINDS = ['check', 'note', 'passage', 'number'];
 const go = (v, ...a) => {
   const e = { v, id: a[0], d: {} };
   if (v === 'add') e.d = { kind: a[2] === 'low' ? null : ({ goal: 0, growth: 1, habit: 2 })[a[0]], a: a[1] || (a[0] === 'habit' ? 'faith' : U.tab === 'wheel' ? U.sel : S.areas[0].id), term: 0, k: 0, aim: 0, pa: a[1] || '' };
@@ -45,6 +46,7 @@ const go = (v, ...a) => {
     const done = finished(e);
     if (Array.isArray(done)) { e.fin = 1; e.r = done } else loadDraft(e);
   }
+  if (v === 'edithabit') { const h = Hb(a[0]); e.d = { n: h.n, a: h.a, k: Math.max(0, KINDS.indexOf(h.k)), u: h.k === 'number' ? h.u || '' : '', aim: h.aim || 0 } }
   if (v === 'ten') e.d = { a: [...(S.qa?.[a[0]]?.a || Array(10).fill(0))] };
   if (v === 'add' && a[2] === 'low') e.d.t = e.d.from = low(a[1]);
   if (v === 'entry') { const day = a[1] || S.today; e.d = { day, ...((S.log[a[0]] || {})[day] || {}) } }
@@ -121,9 +123,14 @@ const A = {
   add: () => { const p = P0(), d = p.d, t = d.t.trim();
     if (d.kind === 0) S.goals.push({ id: 'g' + uid(), t, a: d.a, due: d.term ? YEAR_END : qNow(), st: 0, next: (d.next || '').trim(), why: (d.why || '').trim(), h: [] });
     if (d.kind === 1) S.growth.push({ id: 'w' + uid(), t, a: d.pa || '', ask: '', want: (d.want || '').trim(), notes: [], q: [] });
-    if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: ['check', 'note', 'passage', 'number'][d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days', ...(d.s ? { s: 1 } : {}) }); S.log[id] = {} }
+    if (d.kind === 2) { const id = 'h' + uid(); S.habits.push({ id, n: t, a: d.a, k: KINDS[d.k], aim: d.aim, u: d.k === 3 ? (d.u || '').trim() : 'days', ...(d.s ? { s: 1 } : {}) }); S.log[id] = {} }
     save(); toast('Added'); if (p.walk) return A.skip(); U.stack.pop(); if (d.kind < 2 && U.tab === 'today' && !U.stack.length) U.tab = 'goals'; draw(1) },
   theme: v => { window.keelTheme.set(v); draw() },
+  savehabit: id => { const h = Hb(id), d = P0().d; if (!h || !d.n.trim()) return;
+    const k = KINDS[d.k], was = h.k;
+    h.n = d.n.trim(); h.a = d.a; h.k = k; h.aim = k === 'number' ? d.aim : Math.min(7, d.aim);
+    if (k === 'number') h.u = d.u.trim(); else if (was === 'number') h.u = 'days';
+    save(); U.stack.pop(); draw(1); toast('Saved') },
   syncnow: () => run(),
   syncoff: () => { const p = P0(); if (!p.d.sure) { p.d.sure = 1; return draw() } p.d.sure = 0; disconnect(); draw(); toast('Sync is off') },
   syncon: async () => { const p = P0(), d = p.d, cfg = { owner: (d.owner || '').trim(), repo: (d.repo || '').trim(), token: (d.token || '').trim() };
@@ -151,6 +158,7 @@ app.addEventListener('input', e => {
   if (p.v === 'add' && b) b.disabled = !(d.kind != null && d.t?.trim());
   if (p.v === 'growth') { const n = app.querySelector('[data-a^=gnote]'); if (n) n.disabled = !d.note?.trim() }
   if (p.v === 'change' && b) b.disabled = !okChg(d);
+  if (p.v === 'edithabit' && b) b.disabled = !d.n.trim();
   if (p.v === 'weekly' && t.dataset.m.startsWith('d.ch') && b) b.disabled = !okChg(d.ch[t.dataset.m.split('.')[2]]);
   if (p.v === 'quarterly') { const n = app.querySelector('[data-a=qadd]'); if (n) n.disabled = !d.nt?.trim() }
 });
